@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "waku dev",
-    "build": "waku build",
+    "build": "waku build && node scripts/vercel-markdown-routes.mjs",
     "preview": "waku start --port 21331",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
