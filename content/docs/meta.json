@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "getting-started",
+    "for-ai-agents",
     "concepts",
     "policy-language",
     "javascript",
