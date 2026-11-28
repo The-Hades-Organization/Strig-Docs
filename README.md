@@ -27,10 +27,12 @@ Other scripts: `npm run typecheck` (`tsc --noEmit`) and `npm run lint` (ESLint).
 ```text
 content/docs/        MDX pages and meta.json files that define the page tree
 public/fonts/        self-hosted fonts (OFL), with their licenses
-src/pages/           routes: home, 404, /docs/*, /design-system, search API
+src/pages/           routes: home, 404, /docs/*, /design-system, search API, robots.txt, sitemap.xml,
+                     llms.txt, llms-full.txt and the /docs/<page>.md files
 src/ds/              the design system: components, highlighting, tokens data
 src/styles/          tokens.css and the CSS of each area
 src/lib/             page source, the page list, site URL and description, code-fence meta plugin
+vercel.json          serves the markdown of a page when the request asks for text/markdown
 DESIGN.md            visual rules of the site
 PRODUCT.md           audience, purpose and constraints
 ```

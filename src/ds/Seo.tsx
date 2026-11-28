@@ -1,3 +1,4 @@
+import { markdownPath } from '../lib/markdown-path';
 import { SITE_NAME, absoluteUrl } from '../lib/site';
 
 type SeoProps = {
@@ -20,6 +21,9 @@ export function Seo({ title, fullTitle, description, path, type = 'article' }: S
       <title>{full}</title>
       <meta name="description" content={description} />
       <link rel="canonical" href={url} />
+      {path.startsWith('/docs') ? (
+        <link rel="alternate" type="text/markdown" href={absoluteUrl(markdownPath(path))} />
+      ) : null}
       <meta property="og:site_name" content={SITE_NAME} />
       <meta property="og:type" content={type} />
       <meta property="og:title" content={full} />
