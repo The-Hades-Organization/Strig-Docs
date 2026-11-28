@@ -32,10 +32,23 @@ src/pages/           routes: home, 404, /docs/*, /design-system, search API, rob
 src/ds/              the design system: components, highlighting, tokens data
 src/styles/          tokens.css and the CSS of each area
 src/lib/             page source, the page list, site URL and description, code-fence meta plugin
-vercel.json          serves the markdown of a page when the request asks for text/markdown
+vercel.json          headers for the markdown files and the Vary: Accept header of /docs
+scripts/             post-build step that adds the Accept: text/markdown routes to the Vercel output
 DESIGN.md            visual rules of the site
 PRODUCT.md           audience, purpose and constraints
 ```
+
+## Markdown for agents
+
+Every page is also served as markdown: `/docs/<page>.md`, `/llms.txt` and `/llms-full.txt`. A request
+to `/docs` or `/docs/<page>` with `Accept: text/markdown` gets the markdown of the page, and a browser
+keeps getting the HTML (`Vary: Accept`).
+
+On Vercel the HTML of each page is a static file, and the `rewrites` of `vercel.json` run after the
+filesystem step, so the file always won. `scripts/vercel-markdown-routes.mjs` runs after `waku build`
+and adds the two routes before the filesystem step of `.vercel/output/config.json`. Outside Vercel it
+does nothing. The `rewrites` stay in `vercel.json` because, without any, the Vercel CLI misplaces its
+404 phase in that file.
 
 ## Design system
 
