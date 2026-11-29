@@ -1,0 +1,120 @@
+---
+title: "RBAC and ReBAC in TypeScript (Node and Bun): a Strig tutorial"
+description: Add role-based and relationship-based authorization to a Node or Bun service in TypeScript with Strig, protect Express routes and test the decisions.
+---
+
+This tutorial builds the authorization of a small document API in Node or Bun: roles that inherit each other (RBAC), an owner relation (ReBAC), Express routes that refuse by default, and a test. The code was run against `@the-hades-organization/strig` 1.0.1 on Node 22 and on Bun. It is built from the snippets the package tests, such as the [Express integration](/docs/web-frameworks); the combination into one service is written for this page.
+
+## 1. Install
+
+```sh title="Shell"
+npm install @the-hades-organization/strig express
+```
+
+Bun takes the same command with `bun add`. The package runs on the native addon or on WebAssembly; `load()` picks one.
+
+## 2. Describe the permissions, the roles and the grants
+
+```js title="policy.mjs"
+import { load, scopeFromString } from '@the-hades-organization/strig';
+
+export const spec = {
+  catalog: {
+    targetKinds: ['document'],
+    broadTargets: ['org'],
+    permissions: [
+      { key: 'document.view', targets: ['document'] },
+      { key: 'document.edit', targets: ['document'] },
+    ],
+  },
+  roles: [{ role: 'editor', inherits: ['viewer'] }, { role: 'viewer', inherits: [] }],
+  relations: [],
+};
+
+export const grants = [
+  { id: 'g-view', subject: { kind: 'role', id: 'viewer' }, permission: 'document.view', target: { kind: 'document' }, effect: 'allow' },
+  { id: 'g-edit', subject: { kind: 'role', id: 'editor' }, permission: 'document.edit', target: { kind: 'document' }, effect: 'allow' },
+  { id: 'g-owner', subject: { kind: 'relation', relation: 'owner' }, permission: 'document.edit', target: { kind: 'document' }, effect: 'allow' },
+];
+
+const { Engine, Context } = await load();
+export const engine = new Engine(spec);
+export const context = new Context({ grants });
+export { scopeFromString };
+```
+
+Which part is which:
+
+- **Catalog.** `document.view` and `document.edit` are the only permissions that exist. A permission that is not in the catalog is denied.
+- **RBAC.** `editor` inherits `viewer`, so an editor holds whatever viewers hold. `g-view` and `g-edit` address roles.
+- **ReBAC.** `g-owner` addresses a *relation*: whoever is an `owner` of the document may edit it. `relations: []` turns relation grants on.
+
+## 3. Ask the engine
+
+```js title="check.mjs"
+import assert from 'node:assert/strict';
+import { engine, context, scopeFromString } from './policy.mjs';
+const doc = scopeFromString('document:d1/org:acme');
+const ask = (subject, permission, extra = {}) => ({ subject, permission, resource: doc, ...extra });
+const ana = { kind: 'user', id: 'ana', roles: [{ role: 'editor' }] };
+const bruno = { kind: 'user', id: 'bruno', roles: [{ role: 'viewer' }] };
+assert.equal(engine.check(context, ask(ana, 'document.edit')), true);
+assert.equal(engine.check(context, ask(ana, 'document.view')), true);
+assert.equal(engine.check(context, ask(bruno, 'document.view')), true);
+assert.equal(engine.check(context, ask(bruno, 'document.edit')), false);
+const owner = { object: { kind: 'document', id: 'd1' }, relation: 'owner', subject: { object: { kind: 'user', id: 'bruno' } } };
+assert.equal(engine.check(context, ask(bruno, 'document.edit', { contextualTuples: [owner] })), true);
+console.log('ok');
+```
+
+`check` answers `true` or `false`, and a failed call throws, never `true`. The owner relation here arrives as a *contextual tuple*, a fact that holds for the one request that carries it. To keep tuples across requests, store them in a `TupleStore` ([Postgres](/docs/storage/postgres) keeps them across instances). `explain` returns the trace and the grant that decided.
+
+## 4. Protect the Express routes
+
+```js title="app.mjs"
+import express from 'express';
+import { authorize } from '@the-hades-organization/strig/express';
+import { engine, context, scopeFromString } from './policy.mjs';
+
+const roles = { ana: 'editor', bruno: 'viewer' };
+
+const options = {
+  subject: (req) => {
+    const id = req.headers['x-user'];
+    return id ? { kind: 'user', id, roles: roles[id] ? [{ role: roles[id] }] : [] } : undefined;
+  },
+  resource: (req) => scopeFromString(`document:${req.params.id}/org:acme`),
+  local: { engine, context, now: () => Date.now() },
+};
+
+const app = express();
+app.get('/doc/:id', authorize({ ...options, permission: 'document.view' }), (req, res) => res.json({ id: req.params.id }));
+app.put('/doc/:id', authorize({ ...options, permission: 'document.edit' }), (req, res) => res.json({ saved: req.params.id }));
+const server = app.listen(0, async () => {
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, user) => (await fetch(`${base}/doc/d1`, { method, headers: user ? { 'x-user': user } : {} })).status;
+  console.log(await call('GET'), await call('GET', 'bruno'), await call('PUT', 'bruno'), await call('PUT', 'ana'), await call('GET', 'zed'));
+  server.close();
+});
+```
+
+Run it and the six calls print their status codes:
+
+```text title="Output"
+401 200 403 200 403
+```
+
+That is: no user is `401`, a viewer reads (`200`), a viewer editing is `403`, an editor editing is `200`, and a user with no role reading is `403`. If the decision cannot be made the request gets `503`, never a pass ([Web frameworks](/docs/web-frameworks) lists every status and its option).
+
+In a real service the roles come from your session or token, not from a table in the file: Strig does not look anyone up, it decides from the subject you build.
+
+## 5. Make unlisted routes closed
+
+A permission on each handler leaves a route someone forgets open. The route table does the opposite: a request no rule covers is refused. See [One route table, deny by default](/docs/web-frameworks#one-route-table-deny-by-default) for `authorizeRoutes`, which mounts the table before the routers. Fastify and NestJS have the same options.
+
+## Where to go next
+
+- The policy language writes the same policy as text files you can test and lint: [Policy language](/docs/policy-language).
+- Bun, Node and the browser share the API: [JavaScript](/docs/javascript).
+- Coming from Casbin or OpenFGA: [Migrating](/docs/guides/migrating-from-casbin-openfga).
+- Authorization in a Rust service: [Axum tutorial](/docs/tutorials/axum). In Python: [FastAPI tutorial](/docs/tutorials/fastapi).

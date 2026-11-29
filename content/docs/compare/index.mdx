@@ -1,0 +1,53 @@
+---
+title: Strig alternatives and comparison
+description: Strig compared with Casbin, OpenFGA, Oso, Cedar and Gatehouse. When to pick each authorization library, a feature table and a migration path.
+---
+
+Choosing an authorization library is mostly a question of where the decision runs, which model you need and how much operational weight you accept. These pages compare Strig with five alternatives, one page each. Every statement about another project links to its own documentation, read on 2026-11-29. Where a page does not say something, the comparison says "not stated" and does not guess.
+
+<Callout kind="note">
+  Checked on 2026-11-29. Projects change: if a statement about another project looks out of date, the link beside it is the authority. Corrections are welcome in the [issue tracker](https://github.com/The-Hades-Organization/Strig/issues).
+</Callout>
+
+## At a glance
+
+| | Strig | [Casbin](/docs/compare/casbin) | [OpenFGA](/docs/compare/openfga) | [Oso](/docs/compare/oso) | [Cedar](/docs/compare/cedar) | [Gatehouse](/docs/compare/gatehouse) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Shape | Embedded library, optional HTTP server | Embedded library | Server (HTTP and gRPC), also embeddable in Go | Hosted service (Oso Cloud); the open-source library is archived | Policy language and engine; AWS runs it as a service | Embedded Rust library |
+| Models | RBAC, ABAC, ReBAC | ACL, RBAC, ABAC, ReBAC and others | ReBAC, with RBAC and some ABAC | RBAC, ReBAC, ABAC (Polar) | RBAC, ABAC | RBAC and ReBAC policies, attribute-style predicates |
+| Policy is written in | A policy language in three syntaxes, or JSON | A CONF model plus policy lines | An authorization model DSL plus tuples | Polar | Cedar | Rust code |
+| License | MIT | Apache-2.0 | Apache-2.0 | Library: Apache-2.0 (archived) | Apache-2.0 | MIT |
+
+Each page below has the full table and the sources.
+
+<CardLink href="/docs/compare/casbin" title="Strig vs Casbin">
+  Model files and a policy file against a policy language with a verdict that names its grant.
+</CardLink>
+
+<CardLink href="/docs/compare/openfga" title="Strig vs OpenFGA">
+  A relationship server against an embedded engine.
+</CardLink>
+
+<CardLink href="/docs/compare/oso" title="Strig vs Oso">
+  A hosted authorization service against a library you run yourself.
+</CardLink>
+
+<CardLink href="/docs/compare/cedar" title="Strig vs Cedar">
+  Two policy languages with default deny and deny over allow.
+</CardLink>
+
+<CardLink href="/docs/compare/gatehouse" title="Strig vs Gatehouse">
+  Two Rust libraries: policies as a language or as code.
+</CardLink>
+
+## What Strig is, for comparison
+
+Strig is an embedded authorization engine. A policy (grants, roles, permissions, conditions) is loaded into an engine that does no IO, and each question returns a verdict plus the grant that decided it. Bindings exist for Rust, JavaScript (Node, Bun and the browser), and, as experimental packages, Python, Go and the JVM ([Introduction](/docs)). Strig can also change grants under invariants, write a hash-chained [audit trail](/docs/audit) and push permission changes to clients as they happen.
+
+It has importers for Casbin and OpenFGA ([Importing Casbin and OpenFGA](/docs/tools/importers)). It has none for Oso, Cedar or Gatehouse.
+
+## When Strig is not the right choice
+
+- You want a service that owns the data and the operations, with a managed offering: look at OpenFGA, Oso Cloud or Amazon Verified Permissions.
+- Your stack is a language Strig has no binding for, and Casbin or OpenFGA has an SDK for it.
+- A check is one flag on a user and will stay that way. A column is simpler than any library.

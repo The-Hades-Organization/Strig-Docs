@@ -1,0 +1,49 @@
+---
+title: "Strig vs OpenFGA: embedded engine or relationship server"
+description: Strig and OpenFGA compared on models, deployment, SDKs, audit, change feed and license, with when to pick each and how to import an OpenFGA model.
+---
+
+Checked on 2026-11-29. Statements about OpenFGA link to [openfga.dev](https://openfga.dev/docs/fga) or its repository.
+
+## When to choose which
+
+**Choose OpenFGA when**
+
+- You want a service that holds the relationship tuples for many applications. It exposes HTTP and gRPC APIs ([docs](https://openfga.dev/docs/fga)) and runs on Postgres, MySQL or SQLite ([docs](https://openfga.dev/docs/fga)).
+- Your model is relationship-first and you want the project's relationship queries: Check, ListObjects, ListUsers and Expand ([relationship queries](https://openfga.dev/docs/interacting/relationship-queries)).
+- You want a CNCF project: accepted on September 14, 2022 and Incubating since October 28, 2025 ([CNCF](https://www.cncf.io/projects/openfga/)).
+- You use Java, .NET, JavaScript, Go or Python SDKs against that server ([docs](https://openfga.dev/docs/fga)).
+
+**Choose Strig when**
+
+- You want the decision inside your process, with no network hop and no service to operate. The engine does no IO.
+- You need deny as a first-class answer, a verdict that names the grant, or governed changes with impact reports and an audit trail ([impact](/docs/governance/impact), [audit](/docs/audit)).
+- Conditions beyond relationships (`subject.*`, `resource.*`, `env.*`) should live in the same policy as the roles.
+
+## Feature table
+
+| | OpenFGA | Strig |
+| --- | --- | --- |
+| Models | Relationship-based; RBAC expressed through it, plus some ABAC with conditions and contextual tuples ([docs](https://openfga.dev/docs/fga)) | RBAC, ABAC, ReBAC in one policy |
+| Shape | Server with HTTP and gRPC; can also run "as a library, from with a Go based service" ([docs](https://openfga.dev/docs/fga)) | Embedded library; `strig-server` as an HTTP option |
+| Rules are written in | A model DSL plus relationship tuples; conditions use CEL, with a maximum evaluation cost of 100 by default ([conditions](https://openfga.dev/docs/modeling/conditions)) | The policy language; conditions are Strig expressions, not CEL |
+| SDKs | Java, .NET, JavaScript, Go, Python ([docs](https://openfga.dev/docs/fga)) | Rust, JavaScript; experimental Python, Go, JVM |
+| Audit | "Centralize authorization decisions and audit logs" is listed as a benefit ([docs](https://openfga.dev/docs/fga)); no audit-log feature is described on the pages read | Hash-chained records, verifiable by a third party ([audit](/docs/audit)) |
+| Change feed | Read Changes returns tuple writes and deletes in order ([docs](https://openfga.dev/docs/interacting/read-tuple-changes)) | `strig-sync` publishes changes to clients ([web frameworks](/docs/web-frameworks)) |
+| License | Apache-2.0 ([repository](https://github.com/openfga/openfga)) | MIT |
+
+Consistency options and caching are not covered in the pages read for this comparison, so none is claimed here.
+
+## Migrating from OpenFGA
+
+Strig reads the model as DSL or JSON and the tuples as JSON, CSV, YAML or one per line:
+
+```sh title="Shell"
+strig import openfga model.fga tuples.csv -o ./policy
+```
+
+Types and relations become a `RelationSchema`, and tuples go to the `TupleStore`. A model or tuple that uses a condition (CEL) is an error that points at it, because Strig does not translate CEL: express the condition in the [policy language](/docs/policy-language), remove it from the model and import again. Then prove the result with `strig test`, as in [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga). [Importing Casbin and OpenFGA](/docs/tools/importers) has the details.
+
+## See also
+
+[Alternatives and comparison](/docs/compare) · [Strig vs Casbin](/docs/compare/casbin) · [Postgres storage](/docs/storage/postgres)
