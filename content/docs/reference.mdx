@@ -3,7 +3,7 @@ title: Reference
 description: "The public API of Strig: the Rust crates, the command line, the npm and Python packages, the Go and Java bindings, the Wasm ABI, the HTTP API, protocol 2 and the closed lists of error codes."
 ---
 
-This page lists the public surface with the signatures copied from the sources of the release. The Rust sections cover the engine, governance, approvals, audit and the policy language; the catalog, condition and ReBAC types are on [docs.rs](https://docs.rs/strig). Pick a name to see it in the bench with a real example and what it returns.
+This page lists the public surface with the signatures copied from the sources of the release. The Rust sections cover the engine, the catalog, roles, relations, conditions, queries, governance, approvals, audit and the policy language; the other sections list the types they take and return. The rustdoc on [docs.rs](https://docs.rs/strig) adds examples. Pick a name to see it in the bench with a real example and what it returns.
 
 | Surface | Install | Section |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ These take a `QueryContext`, which carries limits as well as the grants.
 
 ## Decision
 
-There are no getters besides `is_allowed`: the reason, the deciding grant and the trail are public fields. `Decision` and `Reason` are `#[non_exhaustive]`: only the engine builds a `Decision`, and a `match` on `Reason` needs a wildcard arm.
+There are no getters besides `is_allowed`: the reason, the deciding grant and the trail are public fields. `Decision` is `#[non_exhaustive]`, so only the engine builds one.
 
 <ApiGroup>
   <ApiItem id="decision-struct" name="Decision" pick="decision" sig={"pub struct Decision { pub effect: Effect, pub reason: Reason, pub matched: Vec<String>, pub warnings: Vec<String>, pub policy_hash: Option<String>, pub policy_version: Option<String> }"}>
@@ -216,6 +216,1345 @@ There are no getters besides `is_allowed`: the reason, the deciding grant and th
 | `FirstApplicable` | `first_applicable` | The first grant in source order decides. |
 
 </ApiWide>
+## Subjects, resources and attributes
+
+The inputs of a question, beyond the constructors shown above.
+
+<ApiGroup>
+  <ApiItem id="request-type" name="Request" sig={"pub struct Request<'a> { pub subject: &'a Subject, pub permission: &'a str, pub resource: &'a Resource, pub field: Option<&'a str> }"}>
+    A question put to the engine: may `subject` use `permission` on `resource`? A request only borrows its parts, so it is cheap to build per call.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="attributes-type" name="Attributes" sig={"pub type Attributes = BTreeMap<String, Value>"}>
+    Named attributes of a subject, resource or environment.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="value-type" name="Value" sig={"pub enum Value { Null, Bool(bool), Int(i64), Float(f64), Str(String), List(Vec<Value>) }"}>
+    Attribute value used by ABAC conditions.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `compare` | `pub fn compare(&self, other: &Value) -> Option<Ordering>` | Ordering between comparable values. |
+| `loosely_eq` | `pub fn loosely_eq(&self, other: &Value) -> bool` | Equality that treats `Int(1)` and `Float(1.0)` as equal. |
+| `as_str` | `pub fn as_str(&self) -> Option<&str>` | The string inside a `Value::Str`, or `None` for any other variant. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="subject-type" name="Subject" sig={"pub struct Subject { pub kind: String, pub id: Option<String>, pub roles: Vec<RoleAssignment>, pub principals: Vec<String>, pub attrs: Attributes }"}>
+    Who requests the access. The engine trusts the subject it is given: authenticating it is the application's job.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `anonymous` | `pub fn anonymous() -> Self` | Visitor without an identity, with the principal `ANONYMOUS`. |
+| `of_kind` | `pub fn of_kind(kind: impl Into<String>, id: impl Into<String>) -> Self` | Subject of another kind (service account, device), with no principal. |
+| `with_role` | `pub fn with_role(mut self, role: impl Into<String>) -> Self` | Adds a role with no scope and no window: it holds on every resource. |
+| `with_assignment` | `pub fn with_assignment(mut self, assignment: RoleAssignment) -> Self` | Adds a prepared assignment, such as one with a validity window. |
+| `with_principal` | `pub fn with_principal(mut self, principal: impl Into<String>) -> Self` | Adds a principal, such as a custom group name that grants can match with `SubjectMatcher::principal`. |
+| `with_attr` | `pub fn with_attr(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self` | Sets an attribute that conditions read as `subject.<key>`, replacing an earlier value. |
+| `object_ref` | `pub fn object_ref(&self) -> Option<ObjectRef>` | The subject as an object for relation tuples (`user:ana`), or `None` when it has no id. |
+| `roles_for` | `pub fn roles_for<'a>(&'a self, resource: &'a Resource) -> impl Iterator<Item = &'a str>` | Direct roles that hold for the resource: unscoped, or with a scope in its path. |
+| `roles_at` | `pub fn roles_at<'a>(&'a self, resource: &'a Resource, now: Option<u64>) -> impl Iterator<Item = &'a str>` | Direct roles that hold for the resource at `now`: scope in the path and inside the validity window. |
+| `has_principal` | `pub fn has_principal(&self, principal: &str) -> bool` | Whether the subject carries the principal `principal`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="roleassignment-type" name="RoleAssignment" sig={"pub struct RoleAssignment { pub role: String, pub scope: Option<Anchor>, pub valid_from: Option<u64>, pub valid_until: Option<u64> }"}>
+    Role assigned to a subject, optionally restricted to a scope (a role in an organization holds only for resources whose path goes through it).
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `in_scope` | `pub fn in_scope(role: impl Into<String>, scope: Anchor) -> Self` | Role restricted to the resources whose path goes through `scope`. |
+| `valid_from` | `pub fn valid_from(mut self, from: u64) -> Self` | The assignment only exists from `from` on (milliseconds since the Unix epoch, inclusive). |
+| `valid_until` | `pub fn valid_until(mut self, until: u64) -> Self` | The assignment stops existing at `until` (milliseconds since the Unix epoch, exclusive). |
+| `validity` | `pub fn validity(&self) -> Validity` | The validity window of the assignment. |
+| `check_window` | `pub fn check_window(&self) -> Result<(), ValidityError>` | Fails with `ValidityError` when the window ends before it starts. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="resource-type" name="Resource" sig={"pub struct Resource { pub path: Vec<Anchor>, pub attrs: Attributes }"}>
+    Resource under decision. `path` goes from the most specific step to the broadest, for example `[document:7, doc_type:invoice, project:42, org:9]`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `from_path` | `pub fn from_path(path: Vec<Anchor>) -> Self` | Resource whose path is `path`, from the most specific step to the broadest, with no attributes. |
+| `global` | `pub fn global() -> Self` | Resource with no step of its own: only `global` targets apply. |
+| `with_attr` | `pub fn with_attr(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self` | Sets an attribute that conditions read as `resource.<key>`, replacing an earlier value. |
+| `primary` | `pub fn primary(&self) -> Option<&Anchor>` | Most specific step, which gives the resource's kind and id. |
+| `locate` | `pub fn locate(&self, selector: &TargetSelector) -> Option<(usize, &Anchor)>` | First step matched by the selector and its position. |
+| `anchors` | `pub fn anchors(&self) -> impl Iterator<Item = (usize, &Anchor)>` | Steps of the path with the position of each, ending in the implicit `global`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="anchor-type" name="Anchor" sig={"pub struct Anchor { pub kind: String, pub id: Option<String> }"}>
+    One step of a resource's specificity path. `id` identifies the instance (`project:42`) or a facet (`doc_type:invoice`).
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(kind: impl Into<String>, id: impl Into<String>) -> Self` | A step for the instance `kind:id`. |
+| `kind_only` | `pub fn kind_only(kind: impl Into<String>) -> Self` | A step for the whole kind, with no instance. |
+| `global` | `pub fn global() -> Self` | The implicit `global` step. |
+| `is_global` | `pub fn is_global(&self) -> bool` | Whether this is the `global` step. |
+| `object_ref` | `pub fn object_ref(&self) -> Option<ObjectRef>` | The step as an object for relation checks, or `None` when it has no instance. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="objectref-type" name="ObjectRef" sig={"pub struct ObjectRef { pub kind: String, pub id: String }"}>
+    Identified object, used by ReBAC (`document:42`, `user:alice`).
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(kind: impl Into<String>, id: impl Into<String>) -> Self` | Builds a reference to the object `kind:id`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="global-type" name="GLOBAL" sig={"pub const GLOBAL: &str"}>
+    Implicit target kind at the end of every resource path.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="anonymous-type" name="ANONYMOUS" sig={"pub const ANONYMOUS: &str"}>
+    Principal of whoever arrives without an identity.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="authenticated-type" name="AUTHENTICATED" sig={"pub const AUTHENTICATED: &str"}>
+    Principal of every identified user.
+  </ApiItem>
+</ApiGroup>
+
+## Engine, context and grants
+
+The types behind the calls above, and the methods the earlier sections leave out.
+
+<ApiGroup>
+  <ApiItem id="engine-type" name="Engine" sig={"pub struct Engine { /* private fields */ }"}>
+    Decision engine: a catalog plus the configuration of how to read it. Immutable and shareable between threads once built.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="enginebuilder-type" name="EngineBuilder" sig={"pub struct EngineBuilder { /* private fields */ }"}>
+    Builder of an `Engine`, started with `Engine::builder`. Every setting is optional.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="context-type" name="Context" sig={"pub struct Context<'a> {\n    pub grants: &'a dyn GrantSource,\n    pub tuples: Option<&'a dyn TupleStore>,\n    pub contextual: &'a [Tuple],\n    pub env: &'a Attributes,\n    pub now: Option<u64>,\n}"}>
+    Data of a decision: grants, ReBAC tuples, environment attributes and the current instant. The `Engine` only holds configuration; the data arrives with each call.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="capabilityset-type" name="CapabilitySet" sig={"pub struct CapabilitySet { pub subject: Subject, pub grants: Vec<Grant> }"}>
+    Preloaded grants of a subject, as built by `Engine::capabilities`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="max-relation-depth-ceiling-type" name="MAX_RELATION_DEPTH_CEILING" sig={"pub const MAX_RELATION_DEPTH_CEILING: usize"}>
+    Ceiling of `max_relation_depth`: the relation check recurses, so a larger value is clamped.
+  </ApiItem>
+</ApiGroup>
+
+#### Other methods of `Engine`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `catalog` | `pub fn catalog(&self) -> &Catalog` | The catalog the engine decides against. |
+
+</ApiWide>
+
+#### Other methods of `Context`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `with_contextual_tuples` | `pub fn with_contextual_tuples(mut self, tuples: &'a [Tuple]) -> Self` | Adds relation tuples that hold for this decision only. They must come from your code, never from user input. |
+
+</ApiWide>
+
+#### Other methods of `CapabilitySet`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `next_boundary` | `pub fn next_boundary(&self, now: u64) -> Option<u64>` | The next instant after `now` at which a grant or a role assignment of the subject starts or stops being in force. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="grant-type" name="Grant" sig={"pub struct Grant {\n    pub id: String,\n    pub subject: SubjectMatcher,\n    pub permission: String,\n    pub target: TargetSelector,\n    pub effect: Effect,\n    pub scope: Option<Anchor>,\n    pub condition: Option<Condition>,\n    pub valid_from: Option<u64>,\n    pub valid_until: Option<u64>,\n    pub fields: Vec<String>,\n}"}>
+    Grant or denial of a catalog permission. A grant says who (`SubjectMatcher`), which permission, on what (`TargetSelector`) and with which `Effect`.
+  </ApiItem>
+</ApiGroup>
+
+#### Other methods of `Grant`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `deny` | `pub fn deny(id: impl Into<String>, subject: SubjectMatcher, permission: impl Into<String>, target: TargetSelector) -> Self` | Builds an `Effect::Deny` grant. |
+| `fields` | `pub fn fields<I, S>(mut self, fields: I) -> Self` | Restricts the grant to these fields of the resource. |
+| `is_field_restricted` | `pub fn is_field_restricted(&self) -> bool` | Does the grant name fields, instead of covering the whole resource? |
+| `covers_field` | `pub fn covers_field(&self, field: &str) -> bool` | Does the grant reach `field`? |
+| `valid_from` | `pub fn valid_from(mut self, from: u64) -> Self` | The grant only exists from `from` on (milliseconds since the Unix epoch, inclusive). |
+| `valid_until` | `pub fn valid_until(mut self, until: u64) -> Self` | The grant stops existing at `until` (milliseconds since the Unix epoch, exclusive). |
+| `try_valid_between` | `pub fn try_valid_between(self, from: u64, until: u64) -> Result<Self, ValidityError>` | Like `Grant::valid_between`, refusing a window that ends before it starts. |
+| `validity` | `pub fn validity(&self) -> Validity` | The validity window of the grant. |
+| `in_force` | `pub fn in_force(&self, now: Option<u64>) -> bool` | Is the grant in force at `now`? |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="grantsource-type" name="GrantSource" sig={"pub trait GrantSource { fn visit(&self, subject: &Subject, resource: &Resource, visitor: &mut dyn FnMut(&Grant)); }"}>
+    Source of the grants consulted in a decision.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="grantindex-type" name="GrantIndex" sig={"pub trait GrantIndex: GrantSource {\n    fn visit_by_permission(&self, permissions: &[&str], visitor: &mut dyn FnMut(&Grant));\n    fn visit_by_target_kind(&self, kind: &str, visitor: &mut dyn FnMut(&Grant));\n    fn visit_by_subject(&self, subject: &SubjectMatcher, visitor: &mut dyn FnMut(&Grant));\n}"}>
+    A `GrantSource` that can also be asked from the other side: by permission, by target kind or by subject, without a resource at hand.
+  </ApiItem>
+</ApiGroup>
+
+#### Other methods of `SubjectMatcher`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `principal` | `pub fn principal(name: impl Into<String>) -> Self` | Matches whoever carries the principal `name`, such as `AUTHENTICATED`. |
+| `relation` | `pub fn relation(relation: impl Into<String>) -> Self` | Matches whoever has `relation` on the object the grant's target step names. |
+
+</ApiWide>
+
+#### Other methods of `TargetSelector`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `global` | `pub fn global() -> Self` | Anchors the grant at the implicit `global` step, which every resource has. |
+| `exact` | `pub fn exact(kind: impl Into<String>, id: impl Into<String>) -> Self` | Matches only the instance `kind:id`. |
+| `matches` | `pub fn matches(&self, anchor: &Anchor) -> bool` | Whether `anchor` is a step this selector names: same kind, and the same id when the selector has one. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="candidate-type" name="Candidate" sig={"pub struct Candidate { pub grant: Grant, pub rank: usize }"}>
+    Grant applicable to the request, with the position of the step where it matched (0 = most specific).
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="nativestrategy-type" name="NativeStrategy" sig={"pub enum NativeStrategy { MostSpecific, DenyOverrides, PermitOverrides, FirstApplicable }"}>
+    The strategies of this crate, which a listing (`Engine::list`) reproduces as a structural expression.
+  </ApiItem>
+</ApiGroup>
+
+## Catalog
+
+The permissions an engine knows, their targets and the rules between them. Build one with `Catalog::builder`, then pass it to `Engine::builder`.
+
+<ApiGroup>
+  <ApiItem id="catalog-type" name="Catalog" sig={"pub struct Catalog { /* private fields */ }"}>
+    Validated, immutable catalog of permissions. Obtained from `CatalogBuilder::build` or `Catalog::from_export`, then handed to `Engine::builder`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `builder` | `pub fn builder() -> CatalogBuilder` | An empty `CatalogBuilder`. |
+| `builder_from` | `pub fn builder_from(export: CatalogExport) -> CatalogBuilder` | Builder preloaded with an export, to add rules before validating. |
+| `from_export` | `pub fn from_export(export: CatalogExport) -> Result<Self, CatalogErrors>` | Builds a catalog from its serializable form, with no extra rules. |
+| `export` | `pub fn export(&self) -> CatalogExport` | The serializable form of the catalog, with broad targets and `global` included in `target_kinds`. |
+| `mutual_exclusions` | `pub fn mutual_exclusions(&self) -> &[MutualExclusion]` | The sets nobody accumulates, in declaration order. |
+| `action_conflicts` | `pub fn action_conflicts(&self) -> &[ActionConflict]` | The dynamic separation rules, in declaration order. |
+| `get` | `pub fn get(&self, key: &str) -> Option<&PermissionDef>` | The definition of `key`, if it is in the catalog. |
+| `contains` | `pub fn contains(&self, key: &str) -> bool` | Is `key` in the catalog? |
+| `all` | `pub fn all(&self) -> &[PermissionDef]` | Every definition, in declaration order. |
+| `len` | `pub fn len(&self) -> usize` | Number of permissions. |
+| `is_empty` | `pub fn is_empty(&self) -> bool` | Does the catalog hold no permission? |
+| `effective` | `pub fn effective(&self, key: &str) -> Option<&BTreeSet<String>>` | The key and every permission that grants it, transitively. |
+| `prerequisites` | `pub fn prerequisites(&self, key: &str) -> impl Iterator<Item = &str>` | Every permission that holding `key` requires, transitively and without `key` itself. |
+| `has_prerequisites` | `pub fn has_prerequisites(&self, key: &str) -> bool` | `key` has at least one prerequisite. |
+| `fields` | `pub fn fields(&self, key: &str) -> &[String]` | Fields the permission declares; empty when it is not field-aware or not in the catalog. |
+| `is_override_only` | `pub fn is_override_only(&self, key: &str) -> bool` | `key` is in the catalog and is marked `PermissionDef::override_only`. |
+| `implies` | `pub fn implies(&self, general: &str, specific: &str) -> bool` | `general` grants `specific` (or is the same key). |
+| `children` | `pub fn children(&self, key: &str) -> &[String]` | Permissions granted directly by `key`. |
+| `descendants` | `pub fn descendants(&self, key: &str) -> BTreeSet<String>` | All permissions granted by `key`, transitively, not including itself. |
+| `is_target_kind` | `pub fn is_target_kind(&self, kind: &str) -> bool` | Is `kind` a registered target kind (broad ones included)? |
+| `is_broad_target` | `pub fn is_broad_target(&self, kind: &str) -> bool` | Is `kind` a broad target: one any permission accepts? |
+| `allows_target` | `pub fn allows_target(&self, key: &str, kind: &str) -> bool` | A grant of `key` can anchor to `kind`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="catalogbuilder-type" name="CatalogBuilder" sig={"pub struct CatalogBuilder { /* private fields */ }"}>
+    Collects permissions and rules and validates them into a `Catalog`. Start from `Catalog::builder`, or from `Catalog::builder_from` with a `CatalogExport`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `target_kind` | `pub fn target_kind(mut self, kind: impl Into<String>) -> Self` | Registers one target kind, such as `project`. |
+| `target_kinds` | `pub fn target_kinds<I, S>(mut self, kinds: I) -> Self` | Registers several target kinds. |
+| `broad_target` | `pub fn broad_target(mut self, kind: impl Into<String>) -> Self` | Target kind accepted by any permission, such as the organization or the tenant. |
+| `rule` | `pub fn rule(mut self, rule: impl CatalogRule + 'static) -> Self` | Adds a `CatalogRule` run on every permission at `CatalogBuilder::build`. |
+| `permission` | `pub fn permission(mut self, def: PermissionDef) -> Self` | Adds one permission definition. |
+| `permissions` | `pub fn permissions(mut self, defs: impl IntoIterator<Item = PermissionDef>) -> Self` | Adds the permissions of a module at once. |
+| `mutually_exclusive` | `pub fn mutually_exclusive(mut self, exclusion: MutualExclusion) -> Self` | Declares a set of roles or permissions nobody accumulates. |
+| `conflicting_actions` | `pub fn conflicting_actions(mut self, conflict: ActionConflict) -> Self` | Declares a dynamic rule: whoever did `first` on a resource does not do `then` on it. |
+| `build` | `pub fn build(self) -> Result<Catalog, CatalogErrors>` | Validates everything and returns the immutable `Catalog`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="permissiondef-type" name="PermissionDef" sig={"pub struct PermissionDef {\n    pub key: String,\n    pub targets: Vec<String>,\n    pub label: Option<String>,\n    pub description: Option<String>,\n    pub labels: BTreeMap<String, String>,\n    pub descriptions: BTreeMap<String, String>,\n    pub implied_by: Vec<String>,\n    pub depends_on: Vec<String>,\n    pub non_delegable: bool,\n    pub management_only: bool,\n    pub override_only: bool,\n    pub meta: Attributes,\n    pub fields: Vec<String>,\n}"}>
+    Definition of an atomic permission: its key, the target kinds it applies to and its relations to other permissions.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(key: impl Into<String>) -> Self` | A permission with `key` and no targets. |
+| `targets` | `pub fn targets<I, S>(mut self, targets: I) -> Self` | Adds target kinds a grant of this permission can anchor to, besides the broad ones. |
+| `label` | `pub fn label(mut self, label: impl Into<String>) -> Self` | Sets the default display name. |
+| `localized_label` | `pub fn localized_label(mut self, locale: impl Into<String>, label: impl Into<String>) -> Self` | Sets the display name for `locale` (`"pt-BR"`), replacing an earlier one for that locale. |
+| `localized_description` | `pub fn localized_description(mut self, locale: impl Into<String>, description: impl Into<String>) -> Self` | Sets the description for `locale`, replacing an earlier one for that locale. |
+| `description` | `pub fn description(mut self, description: impl Into<String>) -> Self` | Sets the default description. |
+| `implied_by` | `pub fn implied_by<I, S>(mut self, parents: I) -> Self` | Adds more general permissions that grant this one. |
+| `depends_on` | `pub fn depends_on<I, S>(mut self, prerequisites: I) -> Self` | Holding this permission requires holding each of `prerequisites` on the same resource. |
+| `non_delegable` | `pub fn non_delegable(mut self) -> Self` | Marks the permission as not delegable by whoever merely holds it. |
+| `management_only` | `pub fn management_only(mut self) -> Self` | Marks the permission as grantable only to management roles. |
+| `override_only` | `pub fn override_only(mut self) -> Self` | Marks the permission as valid only through an override. |
+| `fields` | `pub fn fields<I, S>(mut self, fields: I) -> Self` | Declares the fields a grant of this permission may be restricted to. |
+| `meta` | `pub fn meta(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self` | Sets the application metadata `key`, replacing an earlier value. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="catalogrule-type" name="CatalogRule" sig={"pub trait CatalogRule { fn name(&self) -> &str; fn check(&self, def: &PermissionDef) -> Option<String>; }"}>
+    Application-specific validation over each permission, run in `CatalogBuilder::build` alongside the structural validations.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="requiremeta-type" name="RequireMeta" sig={"pub struct RequireMeta { /* private fields */ }"}>
+    Requires the metadata key `meta` on permissions whose key ends with `suffix` (all of them, with no suffix), optionally restricted to a list of values.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(meta: impl Into<String>) -> Self` | Requires the metadata key `meta` on every permission. |
+| `for_suffix` | `pub fn for_suffix(mut self, suffix: impl Into<String>) -> Self` | Applies the rule only to permissions whose key ends with `suffix`. |
+| `one_of` | `pub fn one_of<I, V>(mut self, values: I) -> Self` | Restricts the metadata to these values. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="fnrule-type" name="FnRule" sig={"pub struct FnRule<F> { /* private fields */ }"}>
+    Rule built from a closure.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="exclusivekind-type" name="ExclusiveKind" sig={"pub enum ExclusiveKind { Roles, Permissions }"}>
+    What the members of a `MutualExclusion` are.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `as_str` | `pub fn as_str(self) -> &'static str` | The name used in the JSON form: `"roles"` or `"permissions"`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="mutualexclusion-type" name="MutualExclusion" sig={"pub struct MutualExclusion { pub name: String, pub of: ExclusiveKind, pub members: Vec<String>, pub anchor: Option<String> }"}>
+    Static separation of duties: nobody holds two members of the set in the same scope.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new<I, S>(name: impl Into<String>, of: ExclusiveKind, members: I) -> Self` | A global exclusion called `name` over `members`. |
+| `per_anchor` | `pub fn per_anchor(mut self, kind: impl Into<String>) -> Self` | Two members clash only inside the same anchor of this kind. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="actionconflict-type" name="ActionConflict" sig={"pub struct ActionConflict { pub name: String, pub first: Vec<String>, pub then: Vec<String>, pub history: String, pub distinct_roles: bool }"}>
+    Dynamic separation of duties: whoever did something in `first` on a resource does not do anything in `then` on the same resource.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new<F, T, S>(name: impl Into<String>, first: F, then: T) -> Self` | A conflict called `name`: whoever did one of `first` on a resource may not do any of `then`. |
+| `history` | `pub fn history(mut self, attr: impl Into<String>) -> Self` | Reads the history from this attribute instead of `history`. |
+| `distinct_roles` | `pub fn distinct_roles(mut self) -> Self` | Also requires the two sides to act with distinct roles. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="catalogexport-type" name="CatalogExport" sig={"pub struct CatalogExport {\n    pub target_kinds: Vec<String>,\n    pub broad_targets: Vec<String>,\n    pub permissions: Vec<PermissionDef>,\n    pub mutually_exclusive: Vec<MutualExclusion>,\n    pub conflicting_actions: Vec<ActionConflict>,\n}"}>
+    Serializable form of the catalog, to generate frontend types or load from configuration.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="catalogerror-type" name="CatalogError" sig={"pub enum CatalogError {\n    \")] InvalidKey(String), DuplicateKey(String), UnknownParent { key: String, parent: String }, UnknownPrerequisite { key: String, prerequisite: String }, UnreachablePrerequisite { key: String, prerequisite: String, target: String }, PrerequisiteCycle(Vec<String>), UnknownTarget { key: String, target: String }, NoTargets(String), Cycle(Vec<String>), [A-Za-z0-9_]*\")] InvalidField { key: String, field: String }, DuplicateField { key: String, field: String }, Rule { rule: String, key: String, message: String }, \")] InvalidSetName(String), DuplicateSet(String), SetTooSmall(String), DuplicateSetMember { set: String, member: String }, UnknownSetMember { set: String, member: String }, UnknownSetAnchor { set: String, anchor: String }, EmptyConflictSide { rule: String, side: String }, UnknownConflictPermission { rule: String, permission: String }, InvalidHistoryAttr { rule: String, attr: String },\n}"}>
+    One problem found while validating a catalog. `CatalogErrors` collects all of them.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="catalogerrors-type" name="CatalogErrors" sig={"pub struct CatalogErrors(pub Vec<CatalogError>)"}>
+    All the errors of a catalog, at once.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="default-history-attr-type" name="DEFAULT_HISTORY_ATTR" sig={"pub const DEFAULT_HISTORY_ATTR: &str"}>
+    Attribute of the resource that carries the history a `ActionConflict` reads, when the rule does not name another.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `catalog::valid_field` | `pub fn valid_field(field: &str) -> bool` | Is `field` a valid field path: segments `[A-Za-z_][A-Za-z0-9_]*` separated by dots? |
+
+</ApiWide>
+
+## Roles and validity
+
+Role inheritance, role assignments and the windows that bound them.
+
+<ApiGroup>
+  <ApiItem id="rolegraph-type" name="RoleGraph" sig={"pub struct RoleGraph { /* private fields */ }"}>
+    Inheritance between roles: whoever has `admin` also has everything `editor` has.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `builder` | `pub fn builder() -> RoleGraphBuilder` | Starts a `RoleGraphBuilder`. |
+| `contains` | `pub fn contains(&self, role: &str) -> bool` | `role` appears in the graph, as heir or as inherited. |
+| `expand` | `pub fn expand<'a>(&self, roles: impl IntoIterator<Item = &'a str>) -> BTreeSet<String>` | Direct roles plus all the inherited ones. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="rolegraphbuilder-type" name="RoleGraphBuilder" sig={"pub struct RoleGraphBuilder { /* private fields */ }"}>
+    Builder of a `RoleGraph`, started with `RoleGraph::builder`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `inherit` | `pub fn inherit(mut self, role: impl Into<String>, parent: impl Into<String>) -> Self` | `role` inherits the grants of `parent`. |
+| `build` | `pub fn build(self) -> Result<RoleGraph, RbacError>` | Finishes the graph. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="rbacerror-type" name="RbacError" sig={"pub enum RbacError { Cycle(Vec<String>) }"}>
+    Why a `RoleGraphBuilder` refused to build.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="validity-type" name="Validity" sig={"pub struct Validity { pub valid_from: Option<u64>, pub valid_until: Option<u64> }"}>
+    Optional start (inclusive) and end (exclusive) of a validity window, in milliseconds since the Unix epoch.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `Validity::ALWAYS` | `pub const ALWAYS: Validity` | No bounds: always in force. |
+| `between` | `pub fn between(from: u64, until: u64) -> Result<Self, ValidityError>` | Window `[from, until)`. |
+| `check` | `pub fn check(&self) -> Result<(), ValidityError>` | Checks that the window is not empty. |
+| `is_unbounded` | `pub fn is_unbounded(&self) -> bool` | Is the window open at both ends, so it is always in force? |
+| `contains` | `pub fn contains(&self, now: u64) -> bool` | Is `now` inside the window? |
+| `next_boundary` | `pub fn next_boundary(&self, now: u64) -> Option<u64>` | The next start or end strictly after `now`, if any. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="validityerror-type" name="ValidityError" sig={"pub enum ValidityError { Inverted { from: u64, until: u64 } }"}>
+    A window whose end is not after its start.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `next_boundary` | `pub fn next_boundary<'a>(now: u64, grants: impl IntoIterator<Item = &'a Grant>, roles: impl IntoIterator<Item = &'a RoleAssignment>) -> Option<u64>` | The next instant after `now` at which one of the grants or role assignments starts or stops being in force; `None` when nothing changes any more. |
+
+</ApiWide>
+
+## Relations
+
+ReBAC: the schema that names relations, the tuples that state them and the stores that hold them. Turn it on with `EngineBuilder::relations`.
+
+<ApiGroup>
+  <ApiItem id="relationschema-type" name="RelationSchema" sig={"pub struct RelationSchema { /* private fields */ }"}>
+    Derivation rules by `(object kind, relation)`. A relation with no rule is `Rewrite::This`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new() -> Self` | An empty schema: every relation is `Rewrite::This`. |
+| `relation` | `pub fn relation(mut self, kind: impl Into<String>, relation: impl Into<String>, rewrite: Rewrite) -> Self` | Sets the rule of `relation` on objects of `kind`, replacing an earlier one. |
+| `rewrite` | `pub fn rewrite(&self, kind: &str, relation: &str) -> &Rewrite` | The rule of `relation` on objects of `kind`; `Rewrite::This` when none was set. |
+| `check` | `pub fn check(&self, store: &dyn TupleStore, object: &ObjectRef, relation: &str, subject: &ObjectRef, max_depth: usize) -> Result<bool, RebacError>` | Does `subject` have `relation` on `object`? |
+| `check_bounded` | `pub fn check_bounded(&self, store: &dyn TupleStore, object: &ObjectRef, relation: &str, subject: &ObjectRef, max_depth: usize, max_nodes: usize) -> Result<bool, RebacError>` | Like `RelationSchema::check`, with the most nodes the derivation may evaluate. |
+| `check_with` | `pub fn check_with(&self, store: &dyn TupleStore, object: &ObjectRef, relation: &str, subject: &ObjectRef, max_depth: usize, max_nodes: usize, caveats: &CaveatContext<'_>) -> Result<bool, RebacError>` | Like `RelationSchema::check_bounded`, with the context the tuples' conditions and expiries read (see `CaveatContext`). |
+| `objects_with` | `pub fn objects_with(&self, index: &dyn TupleIndex, kind: &str, relation: &str, subject: &ObjectRef, max_depth: usize) -> (BTreeSet<ObjectRef>, BTreeSet<ObjectRef>)` | Objects of `kind` on which `subject` has `relation`, usersets and rewrites included. |
+| `objects_with_bounded` | `pub fn objects_with_bounded(&self, index: &dyn TupleIndex, kind: &str, relation: &str, subject: &ObjectRef, max_depth: usize, max_nodes: usize) -> (BTreeSet<ObjectRef>, BTreeSet<ObjectRef>)` | Like `RelationSchema::objects_with`, with the node budget of each check. |
+| `objects_with_in` | `pub fn objects_with_in(&self, index: &dyn TupleIndex, kind: &str, relation: &str, subject: &ObjectRef, max_depth: usize, max_nodes: usize, caveats: &CaveatContext<'_>) -> (BTreeSet<ObjectRef>, BTreeSet<ObjectRef>)` | Like `RelationSchema::objects_with_bounded`, with what the conditions and expiries of tuples read (see `CaveatContext`). |
+| `subjects_of` | `pub fn subjects_of(&self, index: &dyn TupleIndex, object: &ObjectRef, relation: &str, max_depth: usize) -> Result<Vec<TupleSubject>, RebacError>` | Subjects that may hold `relation` on `object`: the direct ones, those of the relations it is computed from and those of the parents it follows. |
+| `subjects_of_in` | `pub fn subjects_of_in(&self, index: &dyn TupleIndex, object: &ObjectRef, relation: &str, max_depth: usize, caveats: &CaveatContext<'_>) -> Result<Vec<TupleSubject>, RebacError>` | Like `subjects_of`, leaving out tuples known not to be in force (an expiry passed at `caveats.now`, a condition that is false). |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="rewrite-type" name="Rewrite" sig={"pub enum Rewrite {\n    This,\n    Computed { relation: String },\n    TupleToUserset { tupleset: String, computed: String },\n    Union { of: Vec<Rewrite> },\n    Intersection { of: Vec<Rewrite> },\n    Exclusion { base: Box<Rewrite>, subtract: Box<Rewrite> },\n}"}>
+    How a relation is derived from others (Zanzibar's userset rewrite).
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `computed` | `pub fn computed(relation: impl Into<String>) -> Self` | `Rewrite::Computed`: the relation `relation` on the same object implies this one. |
+| `from_parent` | `pub fn from_parent(tupleset: impl Into<String>, computed: impl Into<String>) -> Self` | `Rewrite::TupleToUserset`: follow `tupleset` to the parent and check `computed` there. |
+| `union` | `pub fn union(of: impl IntoIterator<Item = Rewrite>) -> Self` | `Rewrite::Union` of `of`. |
+| `intersection` | `pub fn intersection(of: impl IntoIterator<Item = Rewrite>) -> Self` | `Rewrite::Intersection` of `of`. |
+| `exclusion` | `pub fn exclusion(base: Rewrite, subtract: Rewrite) -> Self` | `Rewrite::Exclusion`: `base` without `subtract`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="tuple-type" name="Tuple" sig={"pub struct Tuple { pub object: ObjectRef, pub relation: String, pub subject: TupleSubject, pub caveat: TupleCaveat }"}>
+    Relation fact: `object#relation@subject`, with an optional condition and expiry.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(object: ObjectRef, relation: impl Into<String>, subject: ObjectRef) -> Self` | A plain tuple: `subject` has `relation` on `object`, with no condition and no expiry. |
+| `userset` | `pub fn userset(object: ObjectRef, relation: impl Into<String>, set: ObjectRef, set_relation: impl Into<String>) -> Self` | A tuple whose subject is a userset: everyone who has `set_relation` on `set` has `relation` on `object` (`document:42#viewer@group:9#member`). |
+| `when` | `pub fn when(mut self, condition: Condition) -> Self` | Guards the tuple with `condition` (read it with `tuple.<name>` for the stored parameters). |
+| `with_param` | `pub fn with_param(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self` | Stores a parameter the condition reads as `tuple.<name>`. |
+| `expires_at` | `pub fn expires_at(mut self, at: u64) -> Self` | The tuple stops holding at `at`, in milliseconds since the Unix epoch (exclusive). |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="tuplesubject-type" name="TupleSubject" sig={"pub enum TupleSubject { Object(ObjectRef), Userset(ObjectRef, String) }"}>
+    Who is on the right-hand side of a tuple.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="tuplecaveat-type" name="TupleCaveat" sig={"pub struct TupleCaveat { pub condition: Option<Condition>, pub params: Attributes, pub expires_at: Option<u64> }"}>
+    Condition and expiry of a tuple. The condition is the same `Condition` that guards a grant.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `is_empty` | `pub fn is_empty(&self) -> bool` | True when the tuple has neither a condition nor an expiry: it holds as a plain tuple. |
+| `standing` | `pub fn standing(&self, ctx: &CaveatContext<'_>) -> Standing` | Is the tuple in force for this decision? |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="standing-type" name="Standing" sig={"pub enum Standing { Holds, Lapsed, Unknown(String) }"}>
+    Whether a tuple is in force for a decision (see `TupleCaveat::standing`).
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="caveatcontext-type" name="CaveatContext" sig={"pub struct CaveatContext<'a> {\n    pub subject: Option<&'a Subject>,\n    pub resource: Option<&'a Resource>,\n    pub env: &'a Attributes,\n    pub conditions: &'a ConditionRegistry,\n    pub now: Option<u64>,\n    /* private fields */,\n}"}>
+    What the conditions and expiries of tuples read during a relation check.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `none` | `pub fn none() -> CaveatContext<'static>` | No request and no instant: a tuple with a condition or an expiry is unresolved. |
+| `new` | `pub fn new(conditions: &'a ConditionRegistry) -> Self` | A context with `conditions` and nothing else: no request and no instant. |
+| `with_notes` | `pub fn with_notes(mut self, notes: &'a RefCell<Vec<String>>) -> Self` | Collects why each tuple left out of the check was not in force. |
+| `with_subject` | `pub fn with_subject(mut self, subject: &'a Subject) -> Self` | Sets the subject conditions read as `subject.`. |
+| `with_resource` | `pub fn with_resource(mut self, resource: &'a Resource) -> Self` | Sets the resource conditions read as `resource.`. |
+| `with_env` | `pub fn with_env(mut self, env: &'a Attributes) -> Self` | Sets the environment attributes conditions read as `env.`. |
+| `at` | `pub fn at(mut self, now: Option<u64>) -> Self` | Sets the instant of the decision, in milliseconds since the Unix epoch. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="tuplestore-type" name="TupleStore" sig={"pub trait TupleStore {\n    fn visit(&self, object: &ObjectRef, relation: &str, visitor: &mut dyn FnMut(&TupleSubject));\n    fn try_visit(&self, object: &ObjectRef, relation: &str, visitor: &mut dyn FnMut(&TupleSubject)) -> Result<(), TupleStoreError>;\n    fn try_visit_guarded(&self, object: &ObjectRef, relation: &str, visitor: &mut dyn FnMut(&TupleSubject, Option<&TupleCaveat>)) -> Result<(), TupleStoreError>;\n}"}>
+    Storage of the tuples. A database implementation queries by `(object, relation)`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="tupleindex-type" name="TupleIndex" sig={"pub trait TupleIndex: TupleStore {\n    fn visit_objects(&self, kind: &str, visitor: &mut dyn FnMut(&ObjectRef));\n    fn visit_subjects(&self, object: &ObjectRef, visitor: &mut dyn FnMut(&str, &TupleSubject));\n}"}>
+    A `TupleStore` that can also be walked from the other side. The two extra methods list every object of a kind and every subject of an object.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="inmemorytuples-type" name="InMemoryTuples" sig={"pub struct InMemoryTuples { /* private fields */ }"}>
+    A `TupleStore` and `TupleIndex` that keeps the tuples in memory. A subject is listed once per `(object, relation)`, in insertion order.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new() -> Self` | An empty store. |
+| `insert` | `pub fn insert(&mut self, tuple: Tuple) -> bool` | Returns `false` if the tuple already existed. |
+| `remove` | `pub fn remove(&mut self, tuple: &Tuple) -> bool` | Removes the tuple with the same object, relation and subject, whatever its condition. |
+| `len` | `pub fn len(&self) -> usize` | Number of tuples held. |
+| `is_empty` | `pub fn is_empty(&self) -> bool` | True when no tuple is held. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="tuplestoreerror-type" name="TupleStoreError" sig={"pub struct TupleStoreError { pub message: String }"}>
+    A `TupleStore` could not answer.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(message: impl Into<String>) -> Self` | An error with `message`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="rebacerror-type" name="RebacError" sig={"pub enum RebacError { DepthExceeded(usize), BudgetExceeded(usize), Cycle, Unavailable(String), Undecided(String) }"}>
+    Why a relation check could not be settled. Every variant means "undecided", never "no": a caller that decides access must treat an error as a denial.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="wildcard-type" name="WILDCARD" sig={"pub const WILDCARD: &str"}>
+    Wildcard id: the tuple `document:42#viewer@user:*` holds for every subject of kind `user`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="default-max-nodes-type" name="DEFAULT_MAX_NODES" sig={"pub const DEFAULT_MAX_NODES: usize"}>
+    Default of the most `(object, relation)` nodes one `RelationSchema::check` may evaluate.
+  </ApiItem>
+</ApiGroup>
+
+## Conditions
+
+ABAC: serializable conditions on a grant, and the functions a condition may call.
+
+<ApiGroup>
+  <ApiItem id="condition-type" name="Condition" sig={"pub enum Condition {\n    Eq { left: Operand, right: Operand },\n    Ne { left: Operand, right: Operand },\n    Lt { left: Operand, right: Operand },\n    Le { left: Operand, right: Operand },\n    Gt { left: Operand, right: Operand },\n    Ge { left: Operand, right: Operand },\n    In { item: Operand, set: Operand },\n    StartsWith { left: Operand, right: Operand },\n    EndsWith { left: Operand, right: Operand },\n    Contains { left: Operand, right: Operand },\n    AnyIn { left: Operand, right: Operand },\n    AllIn { left: Operand, right: Operand },\n    IpIn { item: Operand, set: Operand },\n    TimeBetween { from: String, until: String, tz: Option<String> },\n    WeekdayIn { days: Vec<String>, tz: Option<String> },\n    Exists { attr: String },\n    All { of: Vec<Condition> },\n    Any { of: Vec<Condition> },\n    Not { cond: Box<Condition> },\n    Call { func: String, args: Vec<Operand> },\n}"}>
+    Serializable ABAC condition, stored together with the grant. A condition evaluates to `Ok(true)`, `Ok(false)` or an error.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `eq` | `pub fn eq(left: Operand, right: Operand) -> Self` | Builds `Condition::Eq`. |
+| `ne` | `pub fn ne(left: Operand, right: Operand) -> Self` | Builds `Condition::Ne`. |
+| `lt` | `pub fn lt(left: Operand, right: Operand) -> Self` | Builds `Condition::Lt`. |
+| `le` | `pub fn le(left: Operand, right: Operand) -> Self` | Builds `Condition::Le`. |
+| `gt` | `pub fn gt(left: Operand, right: Operand) -> Self` | Builds `Condition::Gt`. |
+| `ge` | `pub fn ge(left: Operand, right: Operand) -> Self` | Builds `Condition::Ge`. |
+| `is_in` | `pub fn is_in(item: Operand, set: Operand) -> Self` | Builds `Condition::In`. |
+| `starts_with` | `pub fn starts_with(left: Operand, right: Operand) -> Self` | Builds `Condition::StartsWith`. |
+| `ends_with` | `pub fn ends_with(left: Operand, right: Operand) -> Self` | Builds `Condition::EndsWith`. |
+| `contains` | `pub fn contains(left: Operand, right: Operand) -> Self` | Builds `Condition::Contains`. |
+| `any_in` | `pub fn any_in(left: Operand, right: Operand) -> Self` | Builds `Condition::AnyIn`. |
+| `all_in` | `pub fn all_in(left: Operand, right: Operand) -> Self` | Builds `Condition::AllIn`. |
+| `ip_in` | `pub fn ip_in(item: Operand, set: Operand) -> Self` | Builds `Condition::IpIn`. |
+| `time_between` | `pub fn time_between(from: impl Into<String>, until: impl Into<String>) -> Self` | Builds a UTC `Condition::TimeBetween` over `[from, until)`, both `HH:MM`. |
+| `weekday_in` | `pub fn weekday_in<S: Into<String>>(days: impl IntoIterator<Item = S>) -> Self` | Builds a UTC `Condition::WeekdayIn` over `days` (`mon` to `sun`). |
+| `uses_tz` | `pub fn uses_tz(&self) -> bool` | True when this condition, or one nested in it, names a time zone. |
+| `in_tz` | `pub fn in_tz(mut self, zone: impl Into<String>) -> Self` | Reads the clock of an IANA zone (`America/Sao_Paulo`) instead of UTC in `time_between` and `weekday_in`; any other condition is returned as it is. |
+| `exists` | `pub fn exists(attr: impl Into<String>) -> Self` | Builds `Condition::Exists`. |
+| `all` | `pub fn all(of: impl IntoIterator<Item = Condition>) -> Self` | Builds `Condition::All`. |
+| `any` | `pub fn any(of: impl IntoIterator<Item = Condition>) -> Self` | Builds `Condition::Any`. |
+| `not` | `pub fn not(cond: Condition) -> Self` | Builds `Condition::Not`. |
+| `call` | `pub fn call(func: impl Into<String>, args: impl IntoIterator<Item = Operand>) -> Self` | Builds `Condition::Call`. |
+| `functions` | `pub fn functions(&self) -> Vec<&str>` | Names of the functions used, to validate against the registry before writing the grant. |
+| `evaluate` | `pub fn evaluate(&self, ctx: &EvalContext<'_>, registry: &ConditionRegistry) -> Result<bool, ConditionError>` | Evaluates without a decision instant: the time conditions fail with a missing `now`. |
+| `evaluate_at` | `pub fn evaluate_at(&self, ctx: &EvalContext<'_>, registry: &ConditionRegistry, now: Option<u64>) -> Result<bool, ConditionError>` | Evaluates at `now`, in milliseconds since the Unix epoch, the instant that `time_between` and `weekday_in` read, always in UTC. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="operand-type" name="Operand" sig={"pub enum Operand { Attr { attr: String }, Lit(Value) }"}>
+    One side of a comparison: an attribute resolved at decision time or a literal. Attributes use the path `<root>.<name>`, with root `subject`, `resource` or `env`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `attr` | `pub fn attr(path: impl Into<String>) -> Self` | An attribute operand for `path` (`subject.id`, `resource.owner`, `env.ip`, `tuple.level`). |
+| `lit` | `pub fn lit(value: impl Into<Value>) -> Self` | A literal operand. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="conditionregistry-type" name="ConditionRegistry" sig={"pub struct ConditionRegistry { /* private fields */ }"}>
+    Functions that conditions can call by name. ABAC extension point.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new() -> Self` | An empty registry. |
+| `register` | `pub fn register(mut self, name: impl Into<String>, f: impl Fn(&[Value]) -> Result<bool, ConditionError> + Send + Sync + 'static) -> Self` | Registers `f` under `name`, replacing an earlier function of that name. |
+| `get` | `pub fn get(&self, name: &str) -> Option<&ConditionFn>` | The function registered under `name`, if any. |
+| `contains` | `pub fn contains(&self, name: &str) -> bool` | Is a function registered under `name`? |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="conditionfn-type" name="ConditionFn" sig={"pub type ConditionFn = Arc<dyn Fn(&[Value]) -> Result<bool, ConditionError> + Send + Sync>"}>
+    A function callable from `Condition::Call`: takes the resolved arguments and returns whether the condition holds, or an error that fails the condition closed.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="evalcontext-type" name="EvalContext" sig={"pub struct EvalContext<'a> { pub subject: &'a Subject, pub resource: &'a Resource, pub env: &'a Attributes, pub tuple: Option<&'a Attributes> }"}>
+    What a condition sees during the decision. Build one with `EvalContext::new` and pass it to `Condition::evaluate`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(subject: &'a Subject, resource: &'a Resource, env: &'a Attributes) -> Self` | A context with no tuple parameters. |
+| `with_tuple` | `pub fn with_tuple(mut self, params: &'a Attributes) -> Self` | The same context with the parameters of a tuple, for `tuple.<name>`. |
+| `resolve` | `pub fn resolve(&self, path: &str) -> Result<Option<Value>, ConditionError>` | Resolves an attribute path to its value, or `None` when the attribute is absent. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="conditionerror-type" name="ConditionError" sig={"pub enum ConditionError { MissingAttribute(String), BadPath(String), TypeMismatch(String), UnknownFunction(String), Function(String) }"}>
+    Why a `Condition` could not be evaluated. The engine treats every variant as "does not hold" for an `allow` and "holds" for a `deny`.
+  </ApiItem>
+</ApiGroup>
+
+## Overrides
+
+Rules that decide before the grants. `EngineBuilder::override_with` takes one.
+
+<ApiGroup>
+  <ApiItem id="override-type" name="Override" sig={"pub trait Override: Send + Sync {\n    fn name(&self) -> &str;\n    fn evaluate(&self, engine: &Engine, ctx: &Context<'_>, request: &Request<'_>) -> Option<Effect>;\n    fn reach(&self, _request: &ReachRequest<'_>) -> OverrideReach;\n    fn subjects(&self, _request: &SubjectsRequest<'_>) -> Result<Vec<SubjectRef>, QueryError>;\n}"}>
+    Decides before the grants. Meant for the resource owner, superadmin, suspended account.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="overridegate-type" name="OverrideGate" sig={"pub enum OverrideGate { Expr(Expr), Holds(Box<AccessFilter>) }"}>
+    Where an override applies, as a condition on the resource.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="overridereach-type" name="OverrideReach" sig={"pub enum OverrideReach { Opaque, Never, Allows(OverrideGate), Denies(OverrideGate) }"}>
+    How an override answers a listing.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="reachrequest-type" name="ReachRequest" sig={"pub struct ReachRequest<'a> { pub engine: &'a Engine, pub ctx: &'a QueryContext<'a>, pub subject: &'a Subject, pub permission: &'a str, pub kind: &'a str }"}>
+    What an `Override` is asked when a listing is planned: for this subject, permission and resource kind, which resources would the override decide on?
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `holds` | `pub fn holds(&self, permission: &str) -> AccessFilter` | Listing of another permission by the grants only, without overrides (what `Engine::decide_without_overrides` answers resource by resource). |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="subjectsrequest-type" name="SubjectsRequest" sig={"pub struct SubjectsRequest<'a> { pub engine: &'a Engine, pub ctx: &'a QueryContext<'a>, pub permission: &'a str, pub resource: &'a Resource }"}>
+    What an `Override` is asked in a reverse query: which subjects does it let through on this resource?
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `holders` | `pub fn holders(&self, permission: &str) -> Result<Vec<SubjectRef>, QueryError>` | Subjects with `permission` on the resource by the grants only, without overrides. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="resourceowner-type" name="ResourceOwner" sig={"pub struct ResourceOwner { /* private fields */ }"}>
+    Allows everything for the subject whose id is in the resource's `attr` attribute.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(attr: impl Into<String>) -> Self` | An override that reads the owner's id from the resource attribute `attr`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="permissionholder-type" name="PermissionHolder" sig={"pub struct PermissionHolder { /* private fields */ }"}>
+    Allows everything for whoever has `key` on the resource (an `org.manage`, for example). The check for `key` runs without overrides, so there is no recursion.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(key: impl Into<String>) -> Self` | An override that allows whoever the grants give `key` on the resource. |
+| `key` | `pub fn key(&self) -> &str` | The permission key whose holders the override lets through. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="fnoverride-type" name="FnOverride" sig={"pub struct FnOverride<F> { /* private fields */ }"}>
+    Override built from a closure.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(name: impl Into<String>, f: F) -> Self` | An override named `name` that decides with `f`, which returns `Some(effect)` to rule and `None` to abstain. |
+
+</ApiWide>
+
+## Role templates
+
+A role described as a set of grants, written once and applied to a scope.
+
+<ApiGroup>
+  <ApiItem id="roletemplate-type" name="RoleTemplate" sig={"pub struct RoleTemplate { pub id: String, pub version: u32, pub grants: Vec<TemplateGrant> }"}>
+    Versioned set of model grants.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(id: impl Into<String>, version: u32) -> Self` | An empty template with `id` and `version`. |
+| `grant` | `pub fn grant(mut self, grant: TemplateGrant) -> Self` | Appends a model grant. |
+| `materialize` | `pub fn materialize(&self, subject: SubjectMatcher, scope: Option<Anchor>, id_prefix: &str) -> Materialized` | Copies the template into new grants for `subject`, ids prefixed with `id_prefix`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="templategrant-type" name="TemplateGrant" sig={"pub struct TemplateGrant {\n    pub id: String,\n    pub permission: String,\n    pub target: TargetSelector,\n    pub effect: Effect,\n    pub scope: Option<Anchor>,\n    pub condition: Option<Condition>,\n}"}>
+    Model of one grant: everything but the subject, which is chosen at materialization.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `allow` | `pub fn allow(id: impl Into<String>, permission: impl Into<String>, target: TargetSelector) -> Self` | An `allow` of `permission` on `target`. |
+| `scoped` | `pub fn scoped(mut self, scope: Anchor) -> Self` | Fixes the scope of this grant, so `RoleTemplate::materialize` does not override it. |
+| `when` | `pub fn when(mut self, condition: Condition) -> Self` | Sets the condition the materialized grant carries. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="materialized-type" name="Materialized" sig={"pub struct Materialized { pub template: String, pub template_version: u32, pub mutations: Vec<Mutation>, pub meta: Attributes }"}>
+    Result of `RoleTemplate::materialize`: ordinary changes plus their provenance.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `ordered` | `pub fn ordered(&self, engine: &Engine) -> Vec<&Mutation>` | The changes in the order `apply` sends them: a grant comes after the grants of the permissions it depends on. |
+| `apply` | `pub fn apply(&self, governance: &Governance, engine: &Engine, actor: &Subject, current: &[Grant], tuples: Option<&dyn TupleStore>) -> Result<Vec<Grant>, Vec<Violation>>` | Applies the changes in the order of `ordered`, each through `governance` as an ordinary change, with the provenance in the audit metadata. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="meta-template-type" name="META_TEMPLATE" sig={"pub const META_TEMPLATE: &str"}>
+    Metadata key with the id of the template a change was materialized from.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="meta-template-version-type" name="META_TEMPLATE_VERSION" sig={"pub const META_TEMPLATE_VERSION: &str"}>
+    Metadata key with the version of the template a change was materialized from.
+  </ApiItem>
+</ApiGroup>
+
+## Query results
+
+What `Engine::list`, `Engine::who_can_on`, `Engine::who_can`, `Engine::access_of` and `Engine::check_for` take and return.
+
+<ApiGroup>
+  <ApiItem id="querycontext-type" name="QueryContext" sig={"pub struct QueryContext<'a> {\n    pub grants: &'a dyn GrantIndex,\n    pub tuples: Option<&'a dyn TupleIndex>,\n    pub contextual: &'a [Tuple],\n    pub env: &'a Attributes,\n    pub limits: QueryLimits,\n    pub now: Option<u64>,\n}"}>
+    Data for a listing or a reverse query: indexed grants, indexed ReBAC tuples and the environment attributes.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(grants: &'a dyn GrantIndex) -> Self` | A context over `grants`: no tuples, an empty environment, no instant and the default `QueryLimits`. |
+| `with_limits` | `pub fn with_limits(mut self, limits: QueryLimits) -> Self` | Replaces the `QueryLimits`. |
+| `with_tuples` | `pub fn with_tuples(mut self, tuples: &'a dyn TupleIndex) -> Self` | Reads relation tuples from `tuples` for relation grants. |
+| `with_contextual_tuples` | `pub fn with_contextual_tuples(mut self, tuples: &'a [Tuple]) -> Self` | Adds relation tuples that hold for these queries only, like `Context::with_contextual_tuples`. A contextual tuple replaces a stored one with the same identity. |
+| `at` | `pub fn at(mut self, now: u64) -> Self` | Answers the queries at `now`, like `Context::at`: grants and role assignments outside their validity window stop counting. |
+| `with_env` | `pub fn with_env(mut self, env: &'a Attributes) -> Self` | Sets the environment attributes that grant conditions read. |
+| `context` | `pub fn context(&self) -> Context<'a>` | The same data as a `Context`, to run `Engine::check` over the same sources. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="querylimits-type" name="QueryLimits" sig={"pub struct QueryLimits { pub max_parties: usize, pub max_decisions: usize }"}>
+    Ceilings on the work a reverse query does, so a large table cannot turn one call into an unbounded loop.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `QueryLimits::DEFAULT_MAX_PARTIES` | `pub const DEFAULT_MAX_PARTIES: usize` | Default of `max_parties`: 10,000. |
+| `QueryLimits::DEFAULT_MAX_DECISIONS` | `pub const DEFAULT_MAX_DECISIONS: usize` | Default of `max_decisions`: 500,000. |
+| `with_max_parties` | `pub fn with_max_parties(mut self, max_parties: usize) -> Self` | Sets `QueryLimits::max_parties`. |
+| `with_max_decisions` | `pub fn with_max_decisions(mut self, max_decisions: usize) -> Self` | Sets `QueryLimits::max_decisions`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="queryerror-type" name="QueryError" sig={"pub enum QueryError { UnknownSubject(SubjectRef), LimitExceeded { what: &'static str, limit: usize }, RelationDepthExceeded { grant_id: String } }"}>
+    Error of a query that names its subject by reference or runs past its limits.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="subjectref-type" name="SubjectRef" sig={"pub enum SubjectRef {\n    User { id: String },\n    Object { kind: String, id: String },\n    Role { id: String },\n    Principal { name: String },\n    Userset { object: ObjectRef, relation: String },\n    Wildcard { kind: String },\n    Anyone,\n}"}>
+    A party named by a grant or a tuple, in the terms the queries use: it keeps the kind of the subject (a user, a role, a principal, a userset), so a grant to a role is reported as the role, not as each of its members.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="subjectresolver-type" name="SubjectResolver" sig={"pub trait SubjectResolver { fn resolve(&self, subject: &SubjectRef) -> Option<Subject>; }"}>
+    Loads the `Subject` (roles, principals, attributes) behind a `SubjectRef`. A closure `Fn(&SubjectRef) -> Option<Subject>` is a resolver.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="inmemorysubjects-type" name="InMemorySubjects" sig={"pub struct InMemorySubjects { /* private fields */ }"}>
+    Subjects kept in memory, by reference.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new() -> Self` | An empty set. |
+| `insert` | `pub fn insert(&mut self, reference: SubjectRef, subject: Subject)` | Registers `subject` under `reference`, replacing what was there. |
+| `with` | `pub fn with(mut self, subject: Subject) -> Self` | Registers an identified subject under the reference that names it. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="accessfilter-type" name="AccessFilter" sig={"pub struct AccessFilter { /* private fields */ }"}>
+    The reach of one subject with one permission over the resources of one kind. Built by `Engine::list`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `kind` | `pub fn kind(&self) -> &str` | The resource kind the filter lists. |
+| `permission` | `pub fn permission(&self) -> &str` | The permission the filter lists. |
+| `residual` | `pub fn residual(&self) -> &[FilterResidual]` | The parts that only the resource can settle. |
+| `residual_for` | `pub fn residual_for(&self, layout: &PathLayout) -> Vec<FilterResidual>` | The residual parts, including those that depend on `layout`. |
+| `warnings` | `pub fn warnings(&self) -> &[String]` | Problems found while planning (a relation grant with no tuple store, a condition that failed for every resource). |
+| `is_exact` | `pub fn is_exact(&self, layout: &PathLayout) -> bool` | Whether the structural form over `layout` has no residue: the database alone settles it. |
+| `allows` | `pub fn allows(&self, resource: &Resource) -> FilterOutcome` | Decides one resource from the filter alone (no engine, no sources). |
+| `resolve` | `pub fn resolve<'r>(&self, resources: impl IntoIterator<Item = &'r Resource>) -> FilterResolution` | Ids of the resources of the kind that the filter allows, evaluating it over `resources` (for in-memory sources). |
+| `resolve_with` | `pub fn resolve_with<'r>(&self, engine: &Engine, ctx: &Context<'_>, resources: impl IntoIterator<Item = &'r Resource>) -> Vec<String>` | Like `AccessFilter::resolve`, settling the undecided resources with `Engine::check`. |
+| `expr` | `pub fn expr(&self, layout: &PathLayout) -> Expr` | The structural form of the filter over `layout`, for a database. |
+| `shape` | `pub fn shape(&self, layout: &PathLayout) -> FilterShape` | The reach in its simplest description. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="expr-type" name="Expr" sig={"pub enum Expr {\n    True,\n    False,\n    Within(Anchor),\n    OnPath(TargetSelector),\n    AnchorIn { kind: String, ids: BTreeSet<String> },\n    AttrEq { attr: String, value: String },\n    Residual(usize),\n    Not(Box<Expr>),\n    And(Vec<Expr>),\n    Or(Vec<Expr>),\n}"}>
+    A condition over a resource, built from what the listing could settle about the subject.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `not` | `pub fn not(expr: Expr) -> Expr` | Negates `expr`. |
+| `holds` | `pub fn holds(&self, resource: &Resource, residual: &dyn Fn(usize) -> Option<bool>) -> Option<bool>` | Evaluates over a resource. |
+| `map_residuals` | `pub fn map_residuals(&self, f: &dyn Fn(usize) -> usize) -> Expr` | The same expression with every residual index replaced by `f(index)`. |
+| `has_residual` | `pub fn has_residual(&self) -> bool` | Whether any residual part is left. |
+| `simplify` | `pub fn simplify(&self) -> Expr` | The equivalent expression with constants folded, nesting flattened and the exact steps (`project:42`) written as id sets, which merge. |
+| `bounds` | `pub fn bounds(&self) -> (Expr, Expr)` | Bounds when every residual part is unknown: `lower` holds only where the expression certainly holds, `upper` wherever it may hold. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="filtershape-type" name="FilterShape" sig={"pub enum FilterShape { Nothing, Kind { except: BTreeSet<String> }, Ids(BTreeSet<String>), Within(Vec<Anchor>), Compound(Expr) }"}>
+    The reach of a listing, in the simplest terms that describe it.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="filteroutcome-type" name="FilterOutcome" sig={"pub enum FilterOutcome { Allowed, Denied, Undecided }"}>
+    What an `AccessFilter` knows about one resource.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="filterresolution-type" name="FilterResolution" sig={"pub struct FilterResolution { pub allowed: Vec<String>, pub undecided: Vec<String> }"}>
+    Result of `AccessFilter::resolve`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="filterresidual-type" name="FilterResidual" sig={"pub enum FilterResidual {\n    Condition { grant_id: String, condition: Condition },\n    Override { name: String },\n    Strategy { name: String },\n    OutsideLayout { grant_ids: Vec<String> },\n}"}>
+    A part of the decision that only the resource can settle.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="pathlayout-type" name="PathLayout" sig={"pub struct PathLayout { /* private fields */ }"}>
+    Order of the kinds in a resource path, most specific first. Start with `new` and add each broader kind with `within`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(kind: impl Into<String>) -> Self` | A layout with `kind` as its most specific step. |
+| `within` | `pub fn within(mut self, kind: impl Into<String>) -> Self` | Adds a broader step at the end. |
+| `kinds` | `pub fn kinds(&self) -> &[String]` | The kinds of the path, most specific first. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="accessvia-type" name="AccessVia" sig={"pub enum AccessVia {\n    Override { name: String },\n    Grant { grant_id: String },\n    Role { grant_id: String, role: String },\n    InheritedRole { grant_id: String, role: String, from: String },\n    Relation { grant_id: String, relation: String, object: ObjectRef },\n    Nothing,\n}"}>
+    How a decision was reached, in the terms of the question "why does this subject have access".
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="checkanswer-type" name="CheckAnswer" sig={"pub struct CheckAnswer { pub subject: SubjectRef, pub decision: Decision, pub via: AccessVia, pub explanation: Explanation }"}>
+    Decision of `Engine::check_for`, with the path that led to it.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `is_allowed` | `pub fn is_allowed(&self) -> bool` | Whether the decision is an allow. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="whocan-type" name="WhoCan" sig={"pub struct WhoCan { pub permission: String, pub resource: Option<Resource>, pub entries: Vec<WhoCanEntry>, pub except: Vec<WhoCanExcept> }"}>
+    Parties that hold a permission, from `Engine::who_can_on`. An entry says that a subject that is exactly that party (and nothing else) is allowed.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `subjects` | `pub fn subjects(&self) -> impl Iterator<Item = &SubjectRef>` | The parties of `WhoCan::entries`, without the paths. |
+| `admits` | `pub fn admits(&self, engine: &Engine, tuples: Option<&dyn TupleStore>, subject: &Subject) -> bool` | Whether the subject is one of the parties (and not in an excepted pair). |
+| `admits_at` | `pub fn admits_at(&self, engine: &Engine, tuples: Option<&dyn TupleStore>, subject: &Subject, now: Option<u64>) -> bool` | `WhoCan::admits` at the instant `now`, checking the validity windows of role assignments against it. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="whocanentry-type" name="WhoCanEntry" sig={"pub struct WhoCanEntry { pub subject: SubjectRef, pub via: AccessVia }"}>
+    A party that holds the permission, and how.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="whocanexcept-type" name="WhoCanExcept" sig={"pub struct WhoCanExcept { pub allowed: SubjectRef, pub with: SubjectRef }"}>
+    Two parties that each hold the permission but are denied when one subject is both.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="partyaccess-type" name="PartyAccess" sig={"pub struct PartyAccess { pub subject: SubjectRef, pub permissions: BTreeSet<String> }"}>
+    What a subject can do on a resource, from `Engine::access_of`.
+  </ApiItem>
+</ApiGroup>
+
+## Explanation parts
+
+The pieces of an `Explanation`.
+
+#### Other methods of `Explanation`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `decisive` | `pub fn decisive(&self) -> Option<&GrantTrace>` | The grant that decided, if a grant did. |
+| `candidates` | `pub fn candidates(&self) -> impl Iterator<Item = &GrantTrace>` | The grants that applied to the request, in source order: the ones whose `Verdict` is a candidate, deciding or not. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="granttrace-type" name="GrantTrace" sig={"pub struct GrantTrace { pub grant: Grant, pub verdict: Verdict, pub rank: Option<usize>, pub anchor: Option<Anchor>, pub condition: Option<ConditionTrace> }"}>
+    What became of one grant the source delivered.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="verdict-type" name="Verdict" sig={"pub enum Verdict {\n    Candidate,\n    CandidateFailSafe { problem: String },\n    PermissionUnrelated,\n    OutsideWindow,\n    OutOfScope,\n    TargetNotOnPath,\n    SubjectMismatch,\n    SubjectUnresolved { problem: String },\n    ConditionFalse,\n    ConditionUnresolved { problem: String },\n    OverrideOnly,\n    FieldNotCovered,\n    NotReached,\n}"}>
+    The fate of a grant during collection, in the order the engine checks.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `is_candidate` | `pub fn is_candidate(&self) -> bool` | Whether the grant became a candidate for the strategy (`Verdict::Candidate` or `Verdict::CandidateFailSafe`). |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="overridestep-type" name="OverrideStep" sig={"pub struct OverrideStep { pub name: String, pub outcome: OverrideOutcome }"}>
+    What one override answered in a decision.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="overrideoutcome-type" name="OverrideOutcome" sig={"pub enum OverrideOutcome { Excepted, Abstained, Allowed, Denied }"}>
+    What an override did when the engine consulted it.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="prerequisitestep-type" name="PrerequisiteStep" sig={"pub struct PrerequisiteStep { pub permission: String, pub allowed: bool }"}>
+    A prerequisite consulted in a decision.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="traceresult-type" name="TraceResult" sig={"pub enum TraceResult { True, False, Error(String), Skipped }"}>
+    The outcome of one node of a `ConditionTrace`.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="conditiontrace-type" name="ConditionTrace" sig={"pub struct ConditionTrace { pub label: String, pub result: TraceResult, pub children: Vec<ConditionTrace> }"}>
+    Evaluation of a condition, node by node, with the resolved values in the label.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `trace_condition` | `pub fn trace_condition(condition: &Condition, ctx: &EvalContext<'_>, registry: &ConditionRegistry) -> ConditionTrace` | Evaluates `condition` the way the engine does (with short-circuiting) and returns the tree. |
+| `trace_condition_at` | `pub fn trace_condition_at(condition: &Condition, ctx: &EvalContext<'_>, registry: &ConditionRegistry, now: Option<u64>) -> ConditionTrace` | `trace_condition` at the decision instant `now`, in milliseconds since the Unix epoch. |
+
+</ApiWide>
+
+## Engine configuration
+
+The serializable form of an engine, read from JSON, TOML or YAML by `EngineSpec`.
+
+<ApiGroup>
+  <ApiItem id="enginespec-type" name="EngineSpec" sig={"pub struct EngineSpec {\n    pub catalog: CatalogExport,\n    pub roles: Vec<RoleSpec>,\n    pub relations: Option<Vec<RelationSpec>>,\n    pub strategy: StrategySpec,\n    pub overrides: Vec<OverrideSpec>,\n    pub max_relation_depth: Option<usize>,\n}"}>
+    The policy of an engine as data: catalog, roles, relations, strategy and overrides.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `canonical_json` | `pub fn canonical_json(&self) -> String` | The form the policy hash is taken over: compact JSON, object keys in ascending byte order, arrays in written order. |
+| `stamped_builder` | `pub fn stamped_builder(&self, version: Option<&str>) -> Result<EngineBuilder, SpecError>` | Like `EngineSpec::builder`, and the engine stamps each decision with this spec's `policy hash` and, when given, the application's `version`. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="rolespec-type" name="RoleSpec" sig={"pub struct RoleSpec { pub role: String, pub inherits: Vec<String> }"}>
+    Inheritance of one role: it also has everything the roles in `inherits` have.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="relationspec-type" name="RelationSpec" sig={"pub struct RelationSpec { pub kind: String, pub relation: String, pub rewrite: Rewrite }"}>
+    How one relation of a resource kind is derived: part of the ReBAC schema.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="strategyspec-type" name="StrategySpec" sig={"pub enum StrategySpec { MostSpecific, DenyOverrides, PermitOverrides, FirstApplicable }"}>
+    The strategy that picks the deciding grant, by name.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="overriderule-type" name="OverrideRule" sig={"pub enum OverrideRule { ResourceOwner { attr: String }, PermissionHolder { permission: String } }"}>
+    Which built-in override an `OverrideSpec` installs. In JSON the variant is the `kind` field.
+  </ApiItem>
+</ApiGroup>
+
+<ApiGroup>
+  <ApiItem id="overridespec-type" name="OverrideSpec" sig={"pub struct OverrideSpec { pub rule: OverrideRule, pub except: Vec<String> }"}>
+    An override of the engine in declarative form: a rule and the permissions it leaves alone.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(rule: OverrideRule) -> Self` | An override of `rule` with no exceptions. |
+| `with_except` | `pub fn with_except(mut self, except: Vec<String>) -> Self` | Sets the permissions outside the reach of the override. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="invariantspec-type" name="InvariantSpec" sig={"pub enum InvariantSpec {\n    CatalogConformance,\n    NoSelfManagement,\n    RequirePermission { permission: String, resource: Resource },\n    NoLockout { permissions: Vec<String>, members: Vec<Subject>, resource: Resource, reserve: Option<ReserveSpec> },\n    Prerequisites,\n    NonDelegable { manager: String },\n    ManagementOnly { roles: Vec<String> },\n    NoEscalation { bypass: Option<Bypass> },\n    Forbid { subject: SubjectMatcher, permissions: Vec<String> },\n    SeparationOfDuties { subjects: Vec<Subject> },\n}"}>
+    Ready-made governance invariants, in declarative form.
+  </ApiItem>
+</ApiGroup>
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `add_to` | `pub fn add_to(&self, governance: Governance) -> Governance` | Returns `governance` with the invariant this spec describes added. |
+
+</ApiWide>
+
+<ApiGroup>
+  <ApiItem id="reservespec-type" name="ReserveSpec" sig={"pub struct ReserveSpec { pub admin_role: RoleAssignment, pub subjects: Vec<Subject> }"}>
+    Reserve of `InvariantSpec::NoLockout`: the administrator role and the subjects that may receive it.
+  </ApiItem>
+</ApiGroup>
+
+
 
 ## Errors
 
@@ -422,6 +1761,8 @@ Compensating change proposed with a `Violation`.
 
 #### `Violation`
 
+Why a change was refused. `invariant` is the `Invariant::name` of the rule that refused it, `mutation` for a malformed change, or `audit` for an audit record that could not be written.
+
 <ApiWide>
 
 | Method | Signature |
@@ -579,7 +1920,7 @@ The actor only hands out what they hold.
 
 #### `AUDIT_EXAMPLES`
 
-Most examples an audit record keeps.
+Most examples an audit record keeps. Value: `10`.
 
 #### `SampleSpec`
 
@@ -657,7 +1998,7 @@ The impact of a change as the audit trail keeps it: counts and a bounded list of
 
 #### `WhyNotOptions`
 
-Bounds of a `Engine::why_not` call.
+Bounds of an `Engine::why_not` call.
 
 <ApiWide>
 
@@ -790,6 +2131,17 @@ A change waiting for another actor.
 
 #### `PendingError`
 
+Error of a `PendingStore`.
+
+```rust
+pub enum PendingError {
+    Duplicate(String),
+    Unknown(String),
+    NotPending(String),
+    Store(String),
+}
+```
+
 #### `PendingStore`
 
 Where the requests are kept.
@@ -807,6 +2159,16 @@ Where the requests are kept.
 </ApiWide>
 
 #### `ApprovalError`
+
+Why a step of the approval flow did not happen.
+
+```rust
+pub enum ApprovalError {
+    Refused(Vec<Violation>),
+    Expired(String),
+    Store(PendingError),
+}
+```
 
 #### `Review`
 
@@ -829,7 +2191,7 @@ The outcome of `Approvals::propose`.
 
 #### `Approved`
 
-A request approved and applied: the grants to persist (unchanged for a role change; the subject to write comes from `Mutation::subject_after` of the request) and the request as it now stands.
+A request approved and applied: the grants to persist and the request as it now stands. A role change leaves the grants as they were and comes back as `role_delta`, to apply over the roles you store; `request.mutation` keeps the subject as proposed, which may be stale, so do not write its `Mutation::subject_after`.
 
 #### `ImpactReview`
 
@@ -957,7 +2319,7 @@ The outcome of `Elevations::request`.
 
 #### `Revoked`
 
-An elevation revoked and the grants to persist.
+An elevation revoked: the grants to persist and, for a role elevation, the `role_delta` to apply over the roles you store.
 
 #### `Elevations`
 
@@ -1125,11 +2487,11 @@ What a reviewer decides about an item.
 
 #### `Decided`
 
-A decision taken and the grants to persist.
+A decision taken and the grants to persist. A revoked role comes back as `role_delta`, to apply over the roles you store.
 
 #### `Closed`
 
-A campaign closed: the grants to persist, the subjects whose roles changed and the report.
+A campaign closed: the grants to persist, every role taken as `role_deltas` to apply over the roles you store, and the report.
 
 #### `RecertStore`
 
@@ -1166,6 +2528,38 @@ The recertification flow over a `Governance` and a `RecertStore`.
 
 </ApiWide>
 
+#### `RoleDelta`
+
+One role assignment given or taken, to apply over the roles the host stores now.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(subject: &Subject, role: RoleAssignment, assigned: bool) -> Self` | The delta that gives (`assigned`) or takes `role` for `subject`. |
+| `from_mutation` | `pub fn from_mutation(mutation: &Mutation) -> Option<Self>` | The delta of a role change; `None` for a grant change. |
+| `apply_to` | `pub fn apply_to(&self, roles: &mut Vec<RoleAssignment>)` | The assignments after the change, over `roles` (the ones the host stores now). |
+| `applied_to` | `pub fn applied_to(&self, subject: &Subject) -> Subject` | `subject` with the change applied. |
+
+</ApiWide>
+
+#### `SubjectSource`
+
+Where the approval flow reads who a subject is *now*, roles included.
+
+#### `ElevationLimit`
+
+The widest target and scope an `ElevationRule` covers.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(target: TargetSelector, scope: Option<Anchor>) -> Self` | A limit on `target` and, if given, `scope`. |
+| `allows` | `pub fn allows(&self, target: &ElevationTarget) -> bool` | `target` is equal to or narrower than the limit. |
+
+</ApiWide>
+
 
 ## Audit
 
@@ -1192,7 +2586,45 @@ How much of each change is recorded.
 
 #### `AuditAction`
 
+What an audit record is about.
+
+```rust
+pub enum AuditAction {
+    GrantAdd,
+    GrantRemove,
+    TupleAdd,
+    TupleRemove,
+    RoleAssign,
+    RoleRevoke,
+    Decision,
+    ExclusiveAcquire,
+    ExclusivePreempt,
+    ExclusiveRelease,
+    ExclusiveExpire,
+    MutationPropose,
+    MutationApprove,
+    MutationReject,
+    MutationExpire,
+    ElevationReview,
+    RecertOpen,
+    RecertDecide,
+    RecertClose,
+}
+```
+
 #### `AuditOutcome`
+
+How the audited operation ended.
+
+```rust
+pub enum AuditOutcome {
+    Applied,
+    Rejected,
+    Allowed,
+    Denied,
+    Pending,
+}
+```
 
 #### `DecisionSummary`
 
@@ -1219,6 +2651,16 @@ The campaign and item a recertification record is about, kept from `AuditLevel::
 One record of the trail.
 
 #### `AuditError`
+
+Why a record could not be written or hashed.
+
+```rust
+pub enum AuditError {
+    Sink(String),
+    Io(std::io::Error),
+    Json(serde_json::Error),
+}
+```
 
 #### `AuditSink`
 
@@ -1315,6 +2757,12 @@ One JSON record per line on a `Write` (file, socket, stdout).
 
 #### `Clock`
 
+Source of the current time, in milliseconds since the Unix epoch, for `Auditor::with_clock`.
+
+```rust
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+```
+
 #### `Auditor`
 
 Builds the records at the configured level and hands them to the sink.
@@ -1350,6 +2798,20 @@ Builds the records at the configured level and hands them to the sink.
 </ApiWide>
 
 #### `ChainError`
+
+Why a trail failed verification.
+
+```rust
+pub enum ChainError {
+    Tampered { index: usize},
+    Broken { index: usize},
+    Unchained { index: usize},
+    AnchorMismatch,
+    HeadMismatch,
+    NotGenesis,
+    NonCanonical { index: usize},
+}
+```
 
 #### `Hash`
 
@@ -1484,7 +2946,7 @@ Result of verifying one time stamp, filled by the caller (see `timestamp`).
 
 #### `ConformanceReport`
 
-The report.
+The conformance report of a trail: record counts, period, hash chain, anchors and time stamps.
 
 <ApiWide>
 
@@ -1497,6 +2959,77 @@ The report.
 
 </ApiWide>
 
+#### Other methods of `AuditLevel`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `AuditLevel::ALL` | `pub const ALL: [MutationKind; 4]` | The four levels, in order. |
+| `typical_record_bytes` | `pub const fn typical_record_bytes(self) -> u64` | Typical size of a record in compact JSON, in bytes, measured on `reference_record`. |
+| `typical_decision_bytes` | `pub const fn typical_decision_bytes(self) -> u64` | Like `typical_record_bytes`, for decision records, measured on `reference_decision_record`. |
+| `estimate_decision_bytes` | `pub const fn estimate_decision_bytes(self, records: u64) -> u64` | Storage estimate for `records` decision records in JSON Lines, under the same assumptions as `AuditLevel::estimate_bytes`. |
+| `estimate_bytes` | `pub const fn estimate_bytes(self, records: u64) -> u64` | Storage estimate for `records` records in JSON Lines, with no compression and no index. |
+
+</ApiWide>
+
+#### Other methods of `Auditor`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `decide_closed` | `pub fn decide_closed(&self, engine: &Engine, ctx: &Context<'_>, request: &Request<'_>, meta: &Attributes) -> (Decision, Result<AuditRecord, AuditError>)` | Like `Auditor::decide`, but an allow is returned only when its record was accepted; otherwise the answer is a deny with a warning. |
+
+</ApiWide>
+
+#### `PolicyRef`
+
+The policy a decision was made with, kept from `AuditLevel::Standard` upward: the canonical hash of the loaded policy and the version the application gave it, either of which may be absent.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(hash: Option<String>, version: Option<String>) -> Self` | A reference from the policy hash and the application's version label. |
+
+</ApiWide>
+
+#### `PolicyUse`
+
+One policy (hash and version) the decisions of the trail were made with.
+
+<ApiWide>
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `mask_attributes` | `pub fn mask_attributes<I, S>(keys: I, mask: impl Into<crate::attr::Value>) -> Redactor` | A `Redactor` that replaces the values of the attributes named in `keys` by `mask`, in the metadata, the attributes of actor and resource, and the decision trace. |
+| `audit::grant_set_digest` | `pub fn grant_set_digest(grants: &[Grant]) -> String` | SHA-256 digest of a grant set, independent of order. |
+| `audit::record_hash` | `pub fn record_hash(record: &AuditRecord) -> Result<String, AuditError>` | Hash of a record: SHA-256 of the JSON with `hash` empty and `prev_hash` filled in. |
+| `verify_json_lines` | `pub fn verify_json_lines(text: &str) -> Result<(), ChainError>` | Checks a JSON Lines trail: each line is the canonical serialization of its record and the records form a chain from genesis. |
+| `verify_chain` | `pub fn verify_chain(records: &[AuditRecord]) -> Result<(), ChainError>` | Checks a sequence of forensic records, in the order they were written. |
+| `verify_chain_anchored` | `pub fn verify_chain_anchored(records: &[AuditRecord], start: Option<&str>, head: Option<&str>) -> Result<(), ChainError>` | Like `verify_chain`, against anchors known from outside. |
+| `audit::reference_record` | `pub fn reference_record(level: AuditLevel) -> AuditRecord` | The reference record of the storage estimates: a role change with a scope and a short condition, by an actor with two roles. |
+| `audit::reference_decision_record` | `pub fn reference_decision_record(level: AuditLevel) -> AuditRecord` | The reference decision record of the storage estimates: two roles, a three-step resource and three grants in the source. |
+| `audit_report::parse_json_lines` | `pub fn parse_json_lines(text: &str) -> (Vec<AuditRecord>, Vec<LineError>)` | Parses a JSON Lines trail. |
+| `audit_report::format_unix_seconds` | `pub fn format_unix_seconds(seconds: i64) -> String` | `YYYY-MM-DDTHH:MM:SSZ` for seconds since the Unix epoch. |
+| `audit_report::format_unix_millis` | `pub fn format_unix_millis(millis: u64) -> String` | `YYYY-MM-DDTHH:MM:SS.mmmZ` for milliseconds since the Unix epoch. |
+| `merkle::leaf_hash` | `pub fn leaf_hash(data: &[u8]) -> Hash` | `SHA-256(0x00 || data)`. |
+| `merkle::node_hash` | `pub fn node_hash(left: &Hash, right: &Hash) -> Hash` | `SHA-256(0x01 || left || right)`. |
+| `merkle::record_leaf_data` | `pub fn record_leaf_data(record: &AuditRecord) -> Result<Vec<u8>, AuditError>` | The bytes a record contributes as a leaf: its canonical JSON, with `hash`. |
+| `merkle::record_leaf` | `pub fn record_leaf(record: &AuditRecord) -> Result<Hash, AuditError>` | The leaf hash of a record. |
+| `merkle::record_leaves` | `pub fn record_leaves(records: &[AuditRecord]) -> Result<Vec<Hash>, AuditError>` | The leaf hashes of a stretch of records, in order. |
+| `merkle::to_hex` | `pub fn to_hex(hash: &Hash) -> String` | Lowercase hex of a hash. |
+| `merkle::from_hex` | `pub fn from_hex(text: &str) -> Option<Hash>` | Parses 64 hex characters into a hash; `None` for any other input. |
+| `merkle::verify_inclusion` | `pub fn verify_inclusion(leaf: &Hash, index: u64, size: u64, proof: &[Hash], expected: &Hash) -> Result<(), MerkleError>` | Checks that `leaf` is the leaf `index` of a tree of `size` leaves with root `expected` (RFC 9162 §2.1.3.2). |
+| `merkle::verify_consistency` | `pub fn verify_consistency(first: u64, second: u64, first_root: &Hash, second_root: &Hash, proof: &[Hash]) -> Result<(), MerkleError>` | Checks that the tree of `second` leaves with root `second_root` extends the tree of `first` leaves with root `first_root`: nothing before `first` was changed or removed (RFC 9162 §2.1.4.2). |
+| `timestamp::decode_hex` | `pub fn decode_hex(text: &str) -> Option<Vec<u8>>` | Decodes a hex string, for the callers that keep responses and digests as text. |
+| `timestamp::verify_response` | `pub fn verify_response(response: &[u8], options: &VerifyOptions) -> Result<TimestampInfo>` | Checks a DER `TimeStampResp` against what you stamped and the roots you trust, and returns what the TSA states. |
+| `timestamp::pem_certificates` | `pub fn pem_certificates(text: &str) -> Vec<Vec<u8>>` | The DER certificates in a PEM text, in order. |
+
+</ApiWide>
+
+
 
 ## Policy language and tooling
 
@@ -1504,7 +3037,7 @@ Needs the `dsl` feature (`dsl-fs` adds the file store, `import` the Casbin and O
 
 #### `MAX_SOURCE_BYTES`
 
-The largest source accepted: input is external and unbounded.
+The largest source accepted: input is external and unbounded. Value: 4 MiB.
 
 #### `DSL_SCHEMA`
 
@@ -1554,15 +3087,15 @@ Several sources, each in its own syntax, gathered into one policy.
 
 #### `MAX_SOURCES`
 
-The most sources a project takes.
+The most sources a project takes. Value: `10_000`.
 
 #### `MAX_PROJECT_BYTES`
 
-The most bytes all the sources of a project may hold together.
+The most bytes all the sources of a project may hold together. Value: 64 MiB (16 times `MAX_SOURCE_BYTES`).
 
 #### `MAX_FIXTURE_BYTES`
 
-The largest fixture `DiffFixture::parse` reads.
+The largest fixture `DiffFixture::parse` reads. Value: 4 MiB.
 
 #### `DiffFixture`
 
@@ -1694,6 +3227,311 @@ What an import did: what was converted, what had no faithful translation and wha
 
 An import that could not be completed: the `Report` holds what was converted and what was not.
 
+#### `Policy`
+
+A whole policy: the engine spec, the facts and rules around it, and the notes. It serializes to the canonical JSON, the same for every syntax.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `to_json` | `pub fn to_json(&self) -> Result<String, serde_json::Error>` | The canonical JSON of the policy. |
+| `from_json` | `pub fn from_json(json: &str) -> Result<Self, serde_json::Error>` | Reads the canonical JSON, with or without `schema`; a `schema` above what this reader knows is an error. |
+| `equivalent` | `pub fn equivalent(&self, other: &Policy) -> bool` | True when both describe the same policy and carry the same comments on the same elements. |
+| `canonical` | `pub fn canonical(mut self) -> Policy` | The policy with every order that carries no meaning put in a fixed one. |
+
+</ApiWide>
+
+#### `Language`
+
+The syntax a source is written in. Every file declares it on its first line.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `name` | `pub const fn name(self) -> &'static str` | The word that declares the syntax. |
+
+</ApiWide>
+
+#### `Placement`
+
+Where a comment sits relative to the element it is anchored to.
+
+#### `NoteAnchor`
+
+The element a comment is attached to and its side.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(element: impl Into<String>, placement: Placement) -> Self` | An anchor on `element` (an id from `ids`) at `placement`. |
+
+</ApiWide>
+
+#### `NoteOrigin`
+
+Where a comment was read: kept for messages, never compared by `Policy::equivalent`.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(file: impl Into<String>, language: Language, line: u32, column: u32) -> Self` | The origin of a comment at `line` and `column` of `file`, with no field. |
+| `with_field` | `pub fn with_field(mut self, field: impl Into<String>) -> Self` | Records the field of the element the comment was written next to. |
+
+</ApiWide>
+
+#### `Note`
+
+A comment of the source, kept so the text can be rebuilt from the JSON.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(text: impl Into<String>, anchor: NoteAnchor, origin: NoteOrigin) -> Self` | A comment with `text`, attached at `anchor` and read at `origin`. |
+
+</ApiWide>
+
+#### `Origins`
+
+Source positions by element id. Looking an id up falls back to its parent (the id without the last `/segment`), so every element has a place to point at.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `get` | `pub fn get(&self, id: &str) -> Option<&Location>` | The position of an element or, failing that, of the closest parent that has one. |
+| `exact` | `pub fn exact(&self, id: &str) -> Option<&Location>` | The position exactly as recorded, with no fallback. |
+| `iter` | `pub fn iter(&self) -> impl Iterator<Item = (&str, &Location)>` | Every recorded id and its position, ordered by id. |
+
+</ApiWide>
+
+#### `Location`
+
+A place in a source: 1-based line and column (counted in characters) and the length of the offending text.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(file: impl Into<Arc<str>>, line: u32, column: u32, len: u32) -> Self` | A location at `line` and `column` of `file`, `len` characters long. |
+
+</ApiWide>
+
+#### `Diagnostic`
+
+One error, with the place it points at. A policy that did not come from text (loaded from JSON) has no location.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(location: Option<Location>, message: impl Into<String>) -> Self` | A diagnostic with `message` at `location`, with no hint and no related place. |
+| `with_hint` | `pub fn with_hint(mut self, hint: impl Into<String>) -> Self` | Adds a hint on how to fix the problem. |
+| `with_related` | `pub fn with_related(mut self, related: Option<Location>) -> Self` | Sets the place of the declaration this one clashes with. |
+
+</ApiWide>
+
+#### `Diagnostics`
+
+All the errors found in one pass, in source order. At most 100 are kept; when more were found the last entry says how many were not shown.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `new` | `pub fn new(items: Vec<Diagnostic>) -> Self` | Wraps `items`, which are kept in the given order. |
+| `len` | `pub fn len(&self) -> usize` | Number of diagnostics, counting the closing "and N more" entry when the list was cut. |
+| `is_empty` | `pub fn is_empty(&self) -> bool` | True when there are no diagnostics. |
+| `iter` | `pub fn iter(&self) -> std::slice::Iter<'_, Diagnostic>` | Iterates the diagnostics in order. |
+| `first` | `pub fn first(&self) -> Option<&Diagnostic>` | The first diagnostic, if any. |
+| `into_vec` | `pub fn into_vec(self) -> Vec<Diagnostic>` | Takes the diagnostics out as a vector. |
+
+</ApiWide>
+
+#### `PrintError`
+
+A policy that the printer cannot write in the chosen syntax.
+
+The file store needs the `dsl-fs` feature.
+
+#### `EXTENSION`
+
+The extension of the policy files `read_dir` picks up. Value: `"strig"`.
+
+#### `TEST_SUFFIX`
+
+The ending of the test files `read_tests` picks up. Value: `".strig-test.json"`.
+
+#### `MAX_FILES`
+
+The most files `read_dir` reads from one directory. Value: `1024`.
+
+#### `FsError`
+
+Why a file or directory could not be read or written.
+
+<ApiWide>
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `dsl::fs::read_file` | `pub fn read_file(path: impl AsRef<Path>) -> Result<Parsed, FsError>` | Reads and validates one policy file. |
+| `dsl::fs::read_dir` | `pub fn read_dir(path: impl AsRef<Path>) -> Result<Project, FsError>` | Reads every `.strig` file of a directory into a `Project`, in alphabetical order. |
+| `dsl::fs::write_file` | `pub fn write_file(path: impl AsRef<Path>, policy: &Policy, language: Language) -> Result<(), FsError>` | Writes a policy as text in the given syntax, comments included. |
+| `dsl::fs::read_tests` | `pub fn read_tests(path: impl AsRef<Path>) -> Result<Vec<TestFile>, FsError>` | Reads every `*.strig-test.json` file of a directory, in alphabetical order. |
+| `convert` | `pub fn convert(text: &str, to: Language) -> Result<String, ConvertError>` | Reads `text` in whatever syntax it declares and writes it in `to`, comments included. |
+| `format` | `pub fn format(file: &str, text: &str) -> Result<String, FormatError>` | Rewrites a source in the canonical layout of the syntax its `language` line declares. |
+| `is_formatted` | `pub fn is_formatted(file: &str, text: &str) -> Result<bool, FormatError>` | Whether a source is already in the canonical layout, without keeping the rewritten text. |
+| `print` | `pub fn print(policy: &Policy, language: Language) -> Result<String, PrintError>` | Writes a policy as text in the given syntax, comments back in place. |
+| `lint` | `pub fn lint(policy: &Policy, origins: Option<&Origins>, options: &LintOptions) -> Vec<Finding>` | Lints a policy. `origins` gives each finding its position; the result is sorted by position, then code, and holds no ignored code. |
+| `diff` | `pub fn diff(before: DiffSide<'_>, after: DiffSide<'_>, fixture: &DiffFixture, options: &DiffOptions) -> Result<PolicyDiff, DiffError>` | Lists the decisions that change from `before` to `after`. |
+
+</ApiWide>
+
+#### `TestFile`
+
+A test file: its fixture and its cases.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `parse` | `pub fn parse(file: &str, text: &str) -> Result<Self, TestError>` | Reads a test file. |
+| `fixture_path` | `pub fn fixture_path(&self) -> Option<&str>` | The path of the fixture file this one refers to, if its fixture is a path not yet read. |
+| `resolve_fixture` | `pub fn resolve_fixture(&mut self, text: &str) -> Result<(), TestError>` | Replaces a fixture given as a path by the content of that file, which the caller read. |
+
+</ApiWide>
+
+#### `Fixture`
+
+The data a case reads besides the policy: more subjects, grants and tuples, and the base environment of every case of the file.
+
+#### `FixtureRef`
+
+The fixture of a file: written inline, or the path of a JSON file with the same shape.
+
+#### `ResourceRef`
+
+A resource named by `global` or `kind:id`, or written out with its whole path.
+
+#### `Case`
+
+One case of a test file.
+
+#### `CheckCase`
+
+Can `subject` use `permission` on `resource`?
+
+#### `MutationCase`
+
+Does the governance accept this change by this actor?
+
+#### `ExpectedOutcome`
+
+What a `mutation` case expects of the governance.
+
+#### `ExpectedEffect`
+
+What a `check` case expects of the effect.
+
+#### `ExpectedReason`
+
+The reason of a decision, without its payload.
+
+#### `CaseResult`
+
+The result of one case.
+
+#### `TestError`
+
+Why a test file could not be read.
+
+#### `MAX_CASES`
+
+The most cases `run` judges across all files; a bound for input that comes from outside. Value: `100_000`.
+
+#### `MAX_TEST_BYTES`
+
+The largest test file `TestFile::parse` reads. Value: `4 * 1024 * 1024`.
+
+<ApiWide>
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `dsl::testing::run` | `pub fn run(policy: &Policy, files: &[TestFile]) -> Report` | Runs the cases of `files` against `policy`. |
+
+</ApiWide>
+
+The importers need the `import` feature.
+
+#### `CasbinImport`
+
+A Casbin model and policy, imported.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `policy` | `pub fn policy(&self) -> &Policy` | The policy: catalog, role graph, role assignments and grants. |
+| `into_policy` | `pub fn into_policy(self) -> Policy` | Takes the policy. |
+| `report` | `pub fn report(&self) -> &Report` | What was converted and what was noted. |
+| `subject` | `pub fn subject(&self, sub: &str) -> Subject` | The subject `sub`, with the roles the policy gives it. |
+| `request` | `pub fn request(&self, obj: &str, act: &str, dom: Option<&str>) -> Option<(String, Resource)>` | The permission key and the resource of the Casbin request on `obj` with action `act` (and `dom`, in a model with domains). |
+
+</ApiWide>
+
+#### `OpenFgaImport`
+
+An OpenFGA model and tuples, imported.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `policy` | `pub fn policy(&self) -> &Policy` | The policy: catalog, relations, grants and tuples. |
+| `into_policy` | `pub fn into_policy(self) -> Policy` | Takes the policy. |
+| `report` | `pub fn report(&self) -> &Report` | What was converted and what was noted. |
+| `permission` | `pub fn permission(&self, object_type: &str, relation: &str) -> Option<&str>` | The permission key of `relation` on `object_type`. |
+| `request` | `pub fn request(&self, user: &str, relation: &str, object: &str) -> Option<(Subject, String, Resource)>` | The Strig request that answers an OpenFGA check. |
+
+</ApiWide>
+
+<ApiWide>
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `import::casbin::import` | `pub fn import(model: &str, policy: &str, options: &Options) -> Result<CasbinImport, ImportError>` | Reads a Casbin model and policy. |
+| `import::openfga::import` | `pub fn import(model: &str, tuples: &str, options: &Options) -> Result<OpenFgaImport, ImportError>` | Reads an OpenFGA model and tuples. |
+
+</ApiWide>
+
+#### `testing::Report`
+
+The results of a run, in the order of the files and of the cases.
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `is_success` | `pub fn is_success(&self) -> bool` | True when every case passed and there is at least one case. |
+
+</ApiWide>
+
+#### Other methods of `LintCode`
+
+<ApiWide>
+
+| Method | Signature | What it does |
+| --- | --- | --- |
+| `LintCode::ALL` | `pub const ALL: [MutationKind; 4]` | Every code, in order. |
+| `severity` | `pub const fn severity(self) -> Severity` | How much the finding matters. |
+
+</ApiWide>
+
+
 
 ## Exclusive ownership
 
@@ -1784,7 +3622,7 @@ Why an operation of `ExclusiveRegistry` failed. A refused claim is not an error.
 
 #### `ExclusiveStore`
 
-Persistence of the leases, one per resource. `get`, `put`, `remove` and `leases` are plain reads and writes. `acquire_lease`, `renew_lease`, `release_lease` and `remove_expired` have defaults that read, decide and write; a store shared between processes overrides them with atomic operations. `strig-postgres` and `strig-redis` provide such stores.
+Persistence of the leases, one per resource. `get`, `put`, `remove` and `leases` are plain reads and writes. `acquire_lease`, `renew_lease`, `release_lease` and `remove_expired` have defaults that read, decide and write; a store shared between processes overrides them with atomic operations. `strig-postgres` and `strig-redis` provide such stores. `strig::exclusive_conformance::run`, behind the `conformance` feature (not stable API), is the battery to run against a store of your own.
 
 #### `priority_from_attr`
 
@@ -1816,7 +3654,7 @@ Names of the permissions the checked acquisition asks the engine for.
 
 #### `ExclusiveRegistry`
 
-Exclusive ownership of resources over a store. `renew` and `release` check no permission: the caller vouches for the holder, and only the `_checked` variants ask the engine. `renew` and `renew_checked` write no audit record. `with_audit` needs the `audit` feature.
+Exclusive ownership of resources over a store. `renew` and `release` check no permission: the caller vouches for the holder, and only the `_checked` variants ask the engine. `renew` and `renew_checked` write no audit record. `with_audit` needs the `audit` feature. The checked variants ask the engine about the whole resource path, but the lease is keyed by its first step.
 
 <ApiWide>
 
@@ -1855,10 +3693,13 @@ Exclusive ownership of resources over a store. `renew` and `release` check no pe
     Listens to the transport in the background and delivers what the other instances publish. It reconnects with backoff from 100 ms to 5 s and emits `Resync` on each reconnection. It stops when the `RelayHandle` is dropped.
   </ApiItem>
   <ApiItem id="hub-on-change" name="Hub::on_change, Hub::subscribe" sig={"pub fn on_change(&self, sink: Arc<dyn ChangeSink>)\npub fn subscribe(&self) -> broadcast::Receiver<Change>"}>
-    A synchronous sink for every change, or a broadcast receiver. A closure `Fn(&Change)` is a `ChangeSink`, and so is `CapabilityCache`.
+    A synchronous sink for every change, or a broadcast receiver. A closure `Fn(&Change)` is a `ChangeSink`, and so is `CapabilityCache`. `Hub::deliver(&Change)` delivers on this instance only, without the transport; `origin()` and `transport_name()` read the hub's id and the transport's name.
   </ApiItem>
   <ApiItem id="hub-schedule-expiry" name="Hub::schedule_expiry" sig={"pub fn schedule_expiry(&self, boundary_ms: u64, now_ms: u64, change: Change) -> bool"}>
     Delivers `change` on this instance when the clock reaches `boundary_ms`, so a grant that starts or stops recomputes without a write. It never goes through the transport. Returns `false` outside a Tokio runtime.
+  </ApiItem>
+  <ApiItem id="hub-elevation" name="elevation_change, Hub::elevation_approved, Hub::elevation_revoked" sig={"pub fn elevation_change(request: &PendingRequest) -> Option<Change>\npub async fn elevation_approved(&self, request: &PendingRequest, now_ms: u64) -> Result<Option<Change>, TransportError>\npub async fn elevation_revoked(&self, request: &PendingRequest) -> Result<Option<Change>, TransportError>"}>
+    An elevation as a notice. `elevation_change` builds the `Change` for the grants or roles of the request's actor under the scope of the elevation, with the request id on it; it is `None` when the request carries no elevation or its actor has no id. `elevation_approved` publishes it and schedules the expiry notice at `valid_until`, so sessions and caches drop the elevation at that instant; `elevation_revoked` publishes it for an early end. Both return `None` for a request that is no elevation, and `TransportError` when the transport fails (the change was still delivered here).
   </ApiItem>
 </ApiGroup>
 
@@ -1943,7 +3784,7 @@ Exclusive ownership of resources over a store. `renew` and `release` check no pe
     The default provider: loads through the loader, filters with `Engine::capabilities`, stores in the cache. Register the same cache on the hub with `hub.on_change(cache.clone())`. A decision that requires a revision waits for the loader to reach it, one second by default polling every 25 ms (`ConsistencyOptions`), then fails with a `ConsistencyError` whose `code()` is `revision_not_reached`, `revision_scope_mismatch`, `revision_untracked` or `source_unavailable`. It never answers from older data.
   </ApiItem>
   <ApiItem level={4} id="capability-cache" name="CapabilityCache" sig={"pub fn new(ttl: Duration, capacity: usize) -> Self\npub fn get(&self, subject: &Subject, scope: &Resource) -> Option<CapabilitySet>\npub fn insert(&self, subject: &Subject, scope: &Resource, set: CapabilitySet)"}>
-    A cache of `CapabilitySet`, invalidated by the hub. `TtlCache<K, V>` is the generic one underneath.
+    A cache of `CapabilitySet` per subject and scope, invalidated by the hub; a `Resync` clears it. An entry lives at most `ttl` and never past the next validity boundary of its set, so a capability is not served after its `valid_until`. The `insert_revised`, `get_at_least` and `generation` family serves requests that need a revision. `TtlCache<K, V>` is the generic one underneath.
   </ApiItem>
 </ApiGroup>
 
@@ -1999,7 +3840,7 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 </ApiWide>
 
-`PgQueryError` is `#[non_exhaustive]` and prints English: `InvalidIdentifier`, `UnmappedAttribute`, `UnmappedKind`, `UnsupportedExpr`, `EmptyUsersetRelation`, `Residual`, `InstantOutOfRange`, `Database`, `Decode`. A listing that reads an attribute or a path kind with no column fails loudly, because reading it as "no row" would open access under a deny.
+`PgQueryError` is `#[non_exhaustive]` and prints English: `InvalidIdentifier`, `UnmappedAttribute`, `UnmappedKind`, `UnsupportedExpr`, `EmptyUsersetRelation`, `Residual`, `InstantOutOfRange`, `Invalid` (input the store cannot hold, such as an inverted window), `Notify` (the `NOTIFY` of a transactional write failed: roll the transaction back), `Database`, `Decode`. A listing that reads an attribute or a path kind with no column fails loudly, because reading it as "no row" would open access under a deny.
 
 ### Postgres stores
 
@@ -2015,11 +3856,13 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 | `schema_version` | `pub async fn schema_version(client: &Client, tables: &PgTables) -> Result<Option<u32>, PgQueryError>` | The version in the ledger, or `None` before the first migration. |
 | `PgStore::load` | `pub async fn load<C: GenericClient>(client: &C, tables: PgTables) -> Result<Self, PgQueryError>` | Reads grants and tuples into memory. |
 | `PgStore::reload` | `pub async fn reload<C: GenericClient>(&self, client: &C) -> Result<(), PgQueryError>` | Reads both again; `reload_grants` and `reload_tuples` read one. |
+| `PgStore::apply_change` | `pub async fn apply_change<C: GenericClient>(&self, client: &C, change: &Change) -> Result<Applied, PgQueryError>` | Applies one notice and says what it did: `Applied::Delta` (read one grant or tuple), `Reloaded` (reloaded the part it concerns) or `Ignored`. `revision()` is the latest revision a notice carried, and `grant_count()` sizes the snapshot. |
 | `PgStore::is_stale` | `pub fn is_stale(&self) -> bool` | True when the last reload failed; cleared by the next one that succeeds. |
 | `PgStore::grants` | `pub fn grants(&self) -> PgGrants` | A `GrantSource` and `GrantIndex` over the snapshot; `tuples` gives the `TupleStore` and `TupleIndex`. |
 | `PgStore::follow` | `pub fn follow<F, Fut, E>(&self, changes: broadcast::Receiver<Change>, connect: F, retry: Duration) -> JoinHandle<()>` | Applies each `Change` with `apply_change`, which reads only what the notice names when it can; a lagged receiver reloads everything. A notice that fails is retried every `retry` and the store reads as stale meanwhile. |
 | `next_revision`, `current_revision` | `pub async fn next_revision<C: GenericClient + Sync>(client: &C, sequence: &str, scope: &str) -> Result<Revision, TransportError>` | Take, or read, the revision of `scope` from a Postgres sequence. Call `next_revision` in the transaction that writes the change, so the revision commits with it; a rollback leaves only a gap. |
 | `PgTables::assign_role` | `pub async fn assign_role<C: GenericClient>(&self, client: &C, subject: &Subject, role: &RoleAssignment) -> Result<(), PgQueryError>` | Stores a role assignment; `revoke_role`, `roles_of` and `subject` are the siblings. |
+| `PgTables::lock_governance` | `pub async fn lock_governance<C: GenericClient>(&self, client: &C) -> Result<(), PgQueryError>` | Takes the governance lock for the transaction. Call it first, then read the grants inside it, so two instances never judge a change against the same stale set. |
 | `PgTables::commit_mutation` | `pub async fn commit_mutation<C: GenericClient + Sync>(&self, client: &C, channel: &str, mutation: &Mutation) -> Result<Option<Change>, PgQueryError>` | Applies a governed `Mutation` and notifies on `channel`, in one transaction under `lock_governance`. |
 | `PgPendingStore` | `connect(url: &str, tables: PgTables) -> Result<Self, PgQueryError>` | A `PendingStore` in a table; `due(now)` lists requests past their deadline. |
 | `PgRecertStore` | `connect(url: &str, tables: PgTables) -> Result<Self, PgQueryError>` | A `RecertStore` in a table. |
@@ -2031,7 +3874,7 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 `strig-redis = "1.0"` has two stores besides the transport, each behind a default feature: `RedisStore` (`store`) keeps grants, tuples and role assignments for processes that share them, and `RedisExclusiveStore` (`exclusive`) is an `ExclusiveStore` for a resource held across processes.
 
-`RedisStore::new(url, prefix)` does not connect; the prefix must be non-empty and have no braces. Every key sits under `{<prefix>}`, so a cluster keeps them in one hash slot. `init()` writes the schema version (`SCHEMA_VERSION`, `"1"`). Each write is one `MULTI`/`EXEC` that also bumps a revision counter: `revision()` tells a poller whether anything changed, and `snapshot()` returns `StoreSnapshot { revision, grants, tuples }`. The writers are `put_grant`, `delete_grant`, `put_tuple`, `delete_tuple`, `assign_role` and `revoke_role`; `all_grants`, `all_tuples` and `roles_of` read. A value that does not decode, or another schema version, is a `RedisStoreError` (`Connection`, `Decode` or `Invalid`), never a partial set. `commit_mutation_guarded(mutation, judge)` judges a governed `Mutation` over a fresh snapshot and writes it, starting again if another writer moved the revision (up to 16 attempts); `GuardedError` is `Refused(E)` or `Store(RedisStoreError)`. `commit_mutation` writes without that guard and returns the `Change` to publish.
+`RedisStore::new(url, prefix)` does not connect; the prefix must be non-empty and have no braces. Every key sits under `{<prefix>}`, so a cluster keeps them in one hash slot. `init()` writes the schema version (`SCHEMA_VERSION`, `"1"`). Each write is one `MULTI`/`EXEC` that also bumps a revision counter: `revision()` tells a poller whether anything changed, and `snapshot()` returns `StoreSnapshot { revision, grants, tuples }`. The writers are `put_grant`, `delete_grant`, `put_tuple`, `delete_tuple`, `assign_role` and `revoke_role`; `all_grants`, `all_tuples` and `roles_of` read, and `ping()` checks the connection. A value that does not decode, or another schema version, is a `RedisStoreError` (`Connection`, `Decode` or `Invalid`), never a partial set. `commit_mutation_guarded(mutation, judge)` judges a governed `Mutation` over a fresh snapshot and writes it, starting again if another writer moved the revision (up to 16 attempts); `GuardedError` is `Refused(E)` or `Store(RedisStoreError)`. `commit_mutation` writes without that guard and returns the `Change` to publish.
 
 `RedisExclusiveStore`:
 
@@ -2079,10 +3922,10 @@ The body is `{"error": {"code": "...", "message": "..."}}`. `code` is stable; `m
 
 <ApiGroup>
   <ApiItem level={4} id="client-http" name="Client::http" pick="client" sig={"pub fn http(base_url: impl Into<String>, config: ClientConfig) -> Self\npub fn new(transport: Arc<dyn Transport>, config: ClientConfig) -> Self"}>
-    A client over plain HTTP, or over any `Transport`. Every call has a timeout, 2 s by default, sent to the server as the deadline. A circuit breaker opens after 5 consecutive failures and refuses calls for 30 s before it lets one probe through; `4xx` does not count.
+    A client over plain HTTP, or over any `Transport`. Every call has a timeout, 2 s by default, sent to the server as the deadline. A circuit breaker opens after 5 consecutive failures and refuses calls for 30 s before it lets one probe through; `4xx` does not count. `ClientConfig::default().with_timeout(Duration)` and `.with_breaker(BreakerConfig::default().with_failure_threshold(n).with_open_for(Duration))` change both, and `breaker_state()` reads the state. The client sends no credentials: for TLS or authentication, give `Client::new` a `Transport` of your own.
   </ApiItem>
   <ApiItem level={4} id="client-check" name="Client::check" sig={"pub async fn check(&self, request: &CheckRequest) -> ClientDecision\npub async fn check_batch(&self, requests: &[CheckRequest]) -> Vec<ClientDecision>"}>
-    `CheckRequest` and the other request types are in `strig_server::wire`. A failed check is `ClientDecision::Denied(Failure)`, never an allow. A batch is one call and keeps the order; if it fails, every check is denied with the same cause.
+    `CheckRequest` and the other request types are in `strig_server::wire`. A failed check is `ClientDecision::Denied(Failure)`, never an allow. A batch is one call and keeps the order; if it fails, every check is denied with the same cause. `check_at_least` and `check_batch_at_least` take a `&Revision` and answer only from data at that revision or later.
   </ApiItem>
   <ApiItem level={4} id="client-list" name="Client::list, who, access" sig={"pub async fn list(&self, request: &ListRequest) -> Result<ListResponse, Failure>\npub async fn who(&self, request: &WhoRequest) -> Result<WhoResponse, Failure>\npub async fn access(&self, request: &AccessRequest) -> Result<AccessResponse, Failure>"}>
     There is no deny to fall back on, so they return `Err(Failure)`: show nothing.
@@ -2096,14 +3939,14 @@ The body is `{"error": {"code": "...", "message": "..."}}`. `code` is stable; `m
 
 `strig-server` speaks JSON over HTTP. A request and its answer:
 
-```bash
+```bash title="Request"
 curl -s localhost:8080/v1/check \
   -H 'content-type: application/json' \
   -H 'x-strig-timeout-ms: 500' \
   -d '{"subject":{"kind":"user","id":"ana"},"permission":"document.view","resource":{"kind":"document","id":"d1"}}'
 ```
 
-```json
+```json title="Answer"
 {"decision": {"effect": "allow"}, "evaluated_at": 1700000000000, "requested_at": 1700000000000}
 ```
 
@@ -2156,7 +3999,7 @@ Every route except the health checks also takes `contextualTuples` (or `contextu
 
 ### Errors
 
-```json
+```json title="Error body"
 {"error": {"code": "source_unavailable", "message": "the grant source is unavailable; access is denied"}}
 ```
 
@@ -2182,13 +4025,13 @@ Every route except the health checks also takes `contextualTuples` (or `contextu
 
 `DecisionServer::with_authzen(AuthzenConfig)` also serves the OpenID AuthZEN Authorization API 1.0 next to `/v1`; without it these routes answer `404`. Same body limit, deadline, work budget and absence of authentication.
 
-```bash
+```bash title="Request"
 curl -s localhost:8080/access/v1/evaluation \
   -H 'content-type: application/json' \
   -d '{"subject":{"type":"user","id":"ana"},"action":{"name":"document.view"},"resource":{"type":"document","id":"d1"}}'
 ```
 
-```json
+```json title="Answer"
 {"decision": true}
 ```
 
@@ -2197,7 +4040,7 @@ curl -s localhost:8080/access/v1/evaluation \
 | Route | Notes |
 | --- | --- |
 | `POST /access/v1/evaluation` | `{subject, action, resource, context?}` answers `{decision, context?}`. |
-| `POST /access/v1/evaluations` | Top-level `subject`, `action`, `resource`, `context` are defaults an item overrides. `options.evaluations_semantic` is `execute_all` (default), `deny_on_first_deny` or `permit_on_first_permit`; anything else is `400`. |
+| `POST /access/v1/evaluations` | Top-level `subject`, `action`, `resource`, `context` are defaults an item overrides. `options.evaluations_semantic` is `execute_all` (default), `deny_on_first_deny` or `permit_on_first_permit`; anything else is `400`. The denial that ends a `deny_on_first_deny` run, when it has no reason of its own, carries `context: {code: "200", reason: "deny_on_first_deny"}`. |
 | `POST /access/v1/search/subject` | Subjects of `subject.type` that hold `action.name` on `resource`. |
 | `POST /access/v1/search/action` | The permissions of the catalog that `subject` holds on `resource`. |
 | `POST /access/v1/search/resource` | Only with `AuthzenConfig::with_resource_catalog`; otherwise `404`. |
@@ -2256,7 +4099,7 @@ A `public` route decides nothing and does not read the source, so it allows even
 
 `cargo install strig-cli` installs the `strig` binary. Every command exits `0` when it did what you asked, `1` when a case failed, a finding matched or a change has no faithful translation, and `2` when the arguments, the policy or a test file are wrong or there is nothing to run.
 
-```text
+```text title="Terminal"
 $ strig test policies/
 $ echo $?
 1
@@ -2299,7 +4142,7 @@ The expansion embeds the validated policy as JSON and reads that JSON back on ea
 
 <ApiGroup>
   <ApiItem id="js-load" name="load" pick="jsload" sig={"export function load(options: { backend: 'native' }): Promise<NativeStrig>\nexport function load(options?: { backend?: 'auto' | 'native' | 'wasm'; wasm?: unknown }): Promise<Strig>"}>
-    Loads a backend and returns `Engine`, `Context`, `Exclusive`, `auditEstimate`, `backend` and the policy-language functions (`compile`, `print`, `convert`, `format`, `isFormatted`, `loadProject`). `loadProjectDir` exists only on the native module. `loadSync(options?)` loads without a promise (the native module in Node; in the browser pass `{ wasm }` with the bytes or a compiled `WebAssembly.Module`), and `loaded()` returns the engine once one of them finished, `undefined` before.
+    Loads a backend and returns `Engine`, `Context`, `Exclusive`, `auditEstimate`, `backend`, the policy-language functions (`compile`, `print`, `convert`, `format`, `isFormatted`, `loadProject`, `runTests`, `diff`, `lint`) and the verifiers (`verifyAuditChain`, `verifyMerkleInclusion`, `verifyMerkleConsistency`, `verifyTimestamp`). `loadProjectDir` exists only on the native module. `loadSync(options?)` loads without a promise (the native module in Node; in the browser pass `{ wasm }` with the bytes or a compiled `WebAssembly.Module`), and `loaded()` returns the engine once one of them finished, `undefined` before.
   </ApiItem>
   <ApiItem id="js-engine" name="Engine" sig={"constructor(spec: unknown, hooks?: EngineHooks)\ndecide(context: Context, request: DecisionRequest, now?: number | bigint): Decision\ncheck(context: Context, request: DecisionRequest, now?: number | bigint): boolean\nexplain(context: Context, request: DecisionRequest, now?: number | bigint): Explanation"}>
     Takes the same `EngineSpec` JSON as Rust and, optionally, `EngineHooks` (callbacks, audit sink and policy). `Engine<P extends string = string>` takes the union of your permission ids to make `check`, `decide`, `explain`, `list`, `whoCan`, `whoCanOn` and `checkFor` strict; see [Catalog types](/docs/javascript#catalog-types-for-the-frontend). `decide` returns the effect and a `reason` tagged by `kind`: `override`, `grant`, `no_applicable_grant`, `unknown_permission` or `missing_prerequisite`. The system clock is never used: pass `now`, or set it on the `Context`.
@@ -2318,11 +4161,15 @@ Every error the binding throws has a stable `error.code`, the same on both backe
 
 | Import | What it gives you |
 | --- | --- |
-| `@the-hades-organization/strig` | `load`, the types and `scopeFromString(text: string): Resource`. |
+| `@the-hades-organization/strig` | `load`, the types and everything `/protocol` exports, `scopeFromString(text: string): Resource` among it. |
+| `.../protocol` | The messages of [Protocol 2](#protocol) and their helpers: `parseRevision`, `revisionReached`, `scopeToString`, `scopeFromString`, `changeAffects`, `encodeSse`, `readSse`, `PROTOCOL_VERSION`. |
 | `.../client` | `PermissionClient`: connects over SSE or WebSocket, keeps the capabilities of each scope and decides locally. Use it to shape the interface; the server still decides. |
 | `.../server` | `Hub`, `openSession`, `sseResponse`, `pipeSse`, `engineProvider` and the transports `redisTransport`, `ioredisTransport`, `pgTransport`. Notices use the `strig-sync` format, so Rust and JS instances can share a channel. |
 | `.../remote` | `RemoteClient`, `CircuitBreaker`: the client of a decision server. |
 | `.../express`, `.../fastify`, `.../nestjs` | `authorize`, `authorizeRoutes`, `createCan`; the Fastify `plugin`; `Can`, `StrigGuard` and `StrigRouteGuard`. Their framework is an optional peer dependency. See [Web frameworks](/docs/web-frameworks). |
+| `.../react`, `.../angular` | `StrigProvider`, `useCan` and `Can` for React; `provideStrig`, `StrigService`, `strigCanActivate` and the `strigCan` directive for Angular. See [Frontend](/docs/integrations/frontend). |
+| `.../prisma`, `.../drizzle`, `.../kysely` | `toWhere`, which turns a list of allowed rows into a `where` for that ORM. See [ORMs](/docs/integrations/orms). |
+| `.../wasm` | The path of the `.wasm` file, for a bundler or `loadSync({ wasm })`. |
 | `.../approvals` | `Approvals`, `MemoryPendingStore`, `PendingStoreError`. See [Approvals](/docs/approvals). |
 | `.../store` | `openJsonStore`, `JsonFileStore`, `JsonStoreError`, `STORE_VERSION`. See [JavaScript](/docs/javascript#grants-and-roles-in-a-json-file). |
 | `.../testing` | `expressRoutes`, `nestRoutes`, `collectFastifyRoutes`, `auditRoutes`, `assertRoutesCovered`. See [Web frameworks](/docs/web-frameworks#test-the-table). |
@@ -2769,11 +4616,11 @@ Types: `CatalogInput`.
 
 ## Python: strig-auth
 
-```bash
+```bash title="Install"
 pip install strig-auth
 ```
 
-```python
+```python title="Python"
 import strig
 from strig import Context, Engine, StrigError, dsl
 ```
@@ -2983,14 +4830,15 @@ class DslError(StrigError):
 
 ## Go
 
-```bash
+```bash title="Install"
 go get github.com/The-Hades-Organization/Strig/bindings/go@v1.0.2
 ```
 
 Go 1.22 or later. The engine is the Wasm module, run on wazero; there is no cgo. `Engine` and `Context` hold module memory, so `Close` them. An `Engine` is single-threaded: `Fork` gives each worker its own. Every error is a `*Error` with a stable `Code`; `errors.Is` matches two of them by `Code`. Walk-through: [Go](/docs/integrations/go).
 
-```go
-engine, err := strig.NewEngine(spec) // optional: strig.WithPolicyVersion("2026-11"), strig.WithPolicyHash()
+```go title="Go"
+// Options: strig.WithPolicyVersion("2026-11"), strig.WithPolicyHash()
+engine, err := strig.NewEngine(spec)
 if err != nil { return err }
 defer engine.Close()
 
@@ -3032,7 +4880,7 @@ if strig.CodeOf(err) == "INVALID_GRANT" { /* ... */ }
 | `Context.SetNow` | `func (c *Context) SetNow(t time.Time) error` |
 | `Context.SetLimits` | `func (c *Context) SetLimits(limits any) error` |
 | `Context.Close` | `func (c *Context) Close() error` |
-| `WithNow` | `func WithNow(t time.Time) Option` |
+| `WithNow` | `func WithNow(t time.Time) Option`: the instant of one call, over the context's. With no instant at all the engine fails closed: an allow with a validity window is ignored and a deny with one stands. |
 | `Compile` | `func Compile(text string, file ...string) (map[string]any, error)` |
 | `Format` | `func Format(text string) (string, error)` |
 | `CodeOf` | `func CodeOf(err error) string` |
@@ -3044,7 +4892,7 @@ if strig.CodeOf(err) == "INVALID_GRANT" { /* ... */ }
 
 ## Java
 
-```xml
+```xml title="pom.xml"
 <dependency>
   <groupId>io.github.the-hades-organization</groupId>
   <artifactId>strig</artifactId>
@@ -3052,9 +4900,9 @@ if strig.CodeOf(err) == "INVALID_GRANT" { /* ... */ }
 </dependency>
 ```
 
-Package `io.github.thehadesorganization.strig`. The engine is the same Wasm module, run on Chicory. `Engine` and `Context` are `AutoCloseable`; use try-with-resources. Failures throw `StrigException` with a stable `code()`; a policy error also carries `diagnostics()`. Walk-through: [Java and the JVM](/docs/integrations/jvm).
+Java 17 or later. Package `io.github.thehadesorganization.strig`. The engine is the same Wasm module, run on Chicory. `Engine` and `Context` are `AutoCloseable`; use try-with-resources. Failures throw `StrigException` with a stable `code()`; a policy error also carries `diagnostics()`. Walk-through: [Java and the JVM](/docs/integrations/jvm).
 
-```java
+```java title="Java"
 try (Engine engine = new Engine(spec);
      Context ctx = engine.newContext(Map.of("grants", grants))) {
     Decision d = engine.decide(ctx, request);
@@ -3102,7 +4950,7 @@ The Go and Java packages call one module, `strig.wasm` (embedded as `strig.wasm.
 
 The envelope is one of:
 
-```json
+```json title="Envelope"
 {"ok": true, "value": {"effect": "allow"}}
 {"ok": false, "code": "INVALID_GRANT", "message": "...", "diagnostics": []}
 ```
