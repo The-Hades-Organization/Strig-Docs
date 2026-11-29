@@ -3,13 +3,13 @@ title: Reference
 description: "The public API of Strig: the Rust crates, the command line, the npm and Python packages, the Go and Java bindings, the Wasm ABI, the HTTP API, protocol 2 and the closed lists of error codes."
 ---
 
-This page lists every name in the public surface, copied from the sources and the type snapshots of the release. Pick a name to see it in the bench with a real example and what it returns.
+This page lists the public surface with the signatures copied from the sources of the release. The Rust sections cover the engine, governance, approvals, audit and the policy language; the catalog, condition and ReBAC types are on [docs.rs](https://docs.rs/strig). Pick a name to see it in the bench with a real example and what it returns.
 
 | Surface | Install | Section |
 | --- | --- | --- |
-| `strig` | `strig = "0.10"` (default feature `audit`; `dsl` and `dsl-fs` add the policy language) | [Engine](#engine) |
-| `strig-sync`, `strig-redis`, `strig-postgres` | `strig-sync = "0.10"` | [Real-time](#real-time-strig-sync) |
-| `strig-axum`, `strig-server`, `strig-macros` | `strig-server = "0.10"` | [Server](#decision-server-strig-server) |
+| `strig` | `strig = "1.0"` (default features `audit` and `tz`; `dsl` and `dsl-fs` add the policy language) | [Engine](#engine) |
+| `strig-sync`, `strig-redis`, `strig-postgres` | `strig-sync = "1.0"` | [Real-time](#real-time-strig-sync) |
+| `strig-axum`, `strig-server`, `strig-macros` | `strig-server = "1.0"` | [Server](#decision-server-strig-server) |
 | `strig-cli` | `cargo install strig-cli` | [Command line](#command-line) |
 | npm package | `npm install @the-hades-organization/strig` | [npm](#javascript-the-npm-package) |
 | `strig-auth` (Python), Go, Java | `pip install strig-auth` | [Python](#python-strig-auth) |
@@ -22,7 +22,7 @@ The decision engine. Immutable once built, and shared between threads. It holds 
 
 <ApiGroup>
   <ApiItem id="engine-builder" name="Engine::builder" pick="builder" sig={"pub fn builder(catalog: impl Into<Arc<Catalog>>) -> EngineBuilder"}>
-    Starts an engine from a catalog. The default strategy is `MostSpecific` and the relation depth is 32.
+    Starts an engine from a catalog. The default strategy is `DenyOverrides` and the relation depth is 32.
   </ApiItem>
   <ApiItem id="enginebuilder-build" name="EngineBuilder::build" sig={"pub fn build(self) -> Result<Engine, EngineError>"}>
     Builds the engine. Fails if an override exception names a permission outside the catalog.
@@ -40,6 +40,9 @@ The decision engine. Immutable once built, and shared between threads. It holds 
 | `override_with` | `pub fn override_with(self, rule: impl Override + 'static) -> Self` | Adds an override that decides before the grants. |
 | `override_except` | `pub fn override_except<I, S>(mut self, rule: impl Override + 'static, except: I) -> Self` | Adds an override that does not reach the listed permissions. |
 | `max_relation_depth` | `pub fn max_relation_depth(mut self, depth: usize) -> Self` | Caps ReBAC recursion. |
+| `max_relation_nodes` | `pub fn max_relation_nodes(mut self, nodes: usize) -> Self` | Caps the `(object, relation)` nodes one relation check may evaluate. A check that needs more is not decided, and the grant through the relation does not apply. |
+| `policy_version` | `pub fn policy_version(mut self, version: impl Into<String>) -> Self` | Stamps every decision with a label of your own, such as a release tag. It is not interpreted. |
+| `policy_hash` | `pub fn policy_hash(mut self, hash: impl Into<String>) -> Self` | Stamps every decision with this policy hash. `EngineSpec::policy_hash` computes the canonical one. |
 
 </ApiWide>
 
@@ -78,7 +81,7 @@ There is no direct call from a policy to an engine. Parse the text, take its `En
     Decides by grants only, for overrides that depend on a permission. Prerequisites (`depends_on`) still apply.
   </ApiItem>
   <ApiItem level={4} id="engine-capabilities" name="Engine::capabilities" sig={"pub fn capabilities(&self, ctx: &Context<'_>, subject: &Subject, scope: &Resource) -> CapabilitySet"}>
-    Preloads the grants that may hold for a subject in a scope. The result is a `GrantSource` for repeated decisions.
+    Preloads the grants that may hold for a subject in a scope. The result is a `GrantSource` for repeated decisions. `CapabilitySet::next_boundary(now)` gives the next instant at which a grant or role assignment starts or stops, when the set goes stale.
   </ApiItem>
   <ApiItem level={4} id="engine-validate-grant" name="Engine::validate_grant" sig={"pub fn validate_grant(&self, grant: &Grant) -> Result<(), GrantError>"}>
     Checks a grant against the catalog and the configuration before you store it.
@@ -109,11 +112,11 @@ These take a `QueryContext`, which carries limits as well as the grants.
 
 ## Decision
 
-There are no getters besides `is_allowed`: the reason, the deciding grant and the trail are public fields.
+There are no getters besides `is_allowed`: the reason, the deciding grant and the trail are public fields. `Decision` and `Reason` are `#[non_exhaustive]`: only the engine builds a `Decision`, and a `match` on `Reason` needs a wildcard arm.
 
 <ApiGroup>
-  <ApiItem id="decision-struct" name="Decision" pick="decision" sig={"pub struct Decision { pub effect: Effect, pub reason: Reason, pub matched: Vec<String>, pub warnings: Vec<String> }"}>
-    Allow or deny, why, every grant id that applied in source order, and problems that did not stop the decision.
+  <ApiItem id="decision-struct" name="Decision" pick="decision" sig={"pub struct Decision { pub effect: Effect, pub reason: Reason, pub matched: Vec<String>, pub warnings: Vec<String>, pub policy_hash: Option<String>, pub policy_version: Option<String> }"}>
+    Allow or deny, why, every grant id that applied in source order, and problems that did not stop the decision. `policy_hash` and `policy_version` are set when the engine was built with them.
   </ApiItem>
   <ApiItem id="decision-is-allowed" name="Decision::is_allowed" sig={"pub fn is_allowed(&self) -> bool"}>
     True only when `effect == Effect::Allow`.
@@ -136,15 +139,15 @@ There are no getters besides `is_allowed`: the reason, the deciding grant and th
 </ApiWide>
 
 <Callout kind="note">
-  `Reason` is not `#[non_exhaustive]`, so a `match` on it must name all five variants, `MissingPrerequisite` included.
+  `Reason` is `#[non_exhaustive]`, so a `match` on it needs a wildcard arm. It has the five variants above, `MissingPrerequisite` included.
 </Callout>
 
 <ApiGroup>
   <ApiItem id="effect" name="Effect" sig={"pub enum Effect { Allow, Deny }"}>
     The outcome of a decision or of a grant.
   </ApiItem>
-  <ApiItem id="explanation" name="Explanation" sig={"pub struct Explanation { pub subject: Subject, pub permission: String, pub resource: Resource, pub effective: Vec<String>, pub path: Vec<Anchor>, pub roles: Vec<String>, pub overrides: Vec<OverrideStep>, pub grants: Vec<GrantTrace>, pub strategy: String, pub prerequisites: Vec<PrerequisiteStep>, pub decision: Decision }"}>
-    The trail: the resource path, the roles in force, each override and each grant with its fate, then the decision. `prerequisites` holds the `depends_on` checks made once the permission was allowed.
+  <ApiItem id="explanation" name="Explanation" sig={"pub struct Explanation { pub subject: Subject, pub permission: String, pub field: Option<String>, pub resource: Resource, pub effective: Vec<String>, pub path: Vec<Anchor>, pub roles: Vec<String>, pub overrides: Vec<OverrideStep>, pub grants: Vec<GrantTrace>, pub strategy: String, pub prerequisites: Vec<PrerequisiteStep>, pub decision: Decision }"}>
+    The trail: the resource path, the roles in force, each override and each grant with its fate, then the decision. `field` is set when the question was about one field. `prerequisites` holds the `depends_on` checks made once the permission was allowed.
   </ApiItem>
 </ApiGroup>
 
@@ -164,7 +167,7 @@ There are no getters besides `is_allowed`: the reason, the deciding grant and th
     A role held only under that step of the path.
   </ApiItem>
   <ApiItem id="context-new" name="Context::new" sig={"pub fn new(grants: &'a dyn GrantSource) -> Self"}>
-    The data of one decision, over a grant source. A `Vec<Grant>` works.
+    The data of one decision, over a grant source. A `Vec<Grant>` works. `with_tuples` adds the relation store, `with_contextual_tuples` adds tuples that hold for this decision only (they must come from your code, never from user input), and `with_env` sets the `env.<name>` attributes of conditions.
   </ApiItem>
   <ApiItem id="context-at" name="Context::at" sig={"pub fn at(mut self, now: u64) -> Self"}>
     The decision instant, in ms since the epoch. Without it, windowed allows are ignored and windowed denies hold.
@@ -172,7 +175,7 @@ There are no getters besides `is_allowed`: the reason, the deciding grant and th
 </ApiGroup>
 
 <Callout kind="note">
-  `Context` has the public field `now`, and `Grant` has `valid_from` and `valid_until`. A struct literal of either must name every field; the constructors set them for you.
+  `Request`, `Context`, `Grant`, `Subject` and `Resource` are `#[non_exhaustive]`. Outside the crate, build them with their constructors; a struct literal does not compile.
 </Callout>
 
 ## Grants
@@ -207,8 +210,8 @@ There are no getters besides `is_allowed`: the reason, the deciding grant and th
 
 | Rust type | In a policy | The deciding grant |
 | --- | --- | --- |
-| `MostSpecific` | `most_specific` | The most specific step with any grant decides; on it, deny wins. The default. |
-| `DenyOverrides` | `deny_overrides` | Any deny wins. |
+| `MostSpecific` | `most_specific` | The most specific step with any grant decides; on it, deny wins. Opt in with `EngineBuilder::strategy`. |
+| `DenyOverrides` | `deny_overrides` | Any deny wins, at any step. The default. |
 | `PermitOverrides` | `permit_overrides` | Any allow wins. |
 | `FirstApplicable` | `first_applicable` | The first grant in source order decides. |
 
@@ -231,24 +234,24 @@ A deny is never an error: `decide` always returns a `Decision`, and an unknown p
 </ApiWide>
 
 <Callout kind="warning">
-  `EngineError`, `GrantError`, `SpecError` and the catalog errors print their text in Portuguese, while `QueryError` and `dsl::Diagnostics` print English. Match on the variant, not on the text: the variants are the contract, the messages are not.
+  `EngineError`, `GrantError`, `SpecError` and `QueryError` are `#[non_exhaustive]`, so a `match` needs a wildcard arm. Match on the variant, not on the text: the variants are the contract, the messages are not.
 </Callout>
 
 <ApiWide>
 
 | Variant | Message |
 | --- | --- |
-| `EngineError::UnknownPermission` | <code lang="pt">exceção de override cita permissão fora do catálogo: {'{0}'}</code> |
-| `GrantError::EmptyId` | <code lang="pt">grant sem id</code> |
-| `GrantError::UnknownPermission` | <code lang="pt">permissão desconhecida: {'{0}'}</code> |
-| `GrantError::UnknownTargetKind` | <code lang="pt">tipo de alvo não registrado: {'{0}'}</code> |
-| `GrantError::TargetNotAllowed` | <code lang="pt">a permissão {'{permission}'} não aceita alvo {'{target}'}</code> |
-| `GrantError::OverrideOnly` | <code lang="pt">a permissão {'{0}'} vale só por override e não pode ser citada em grant</code> |
-| `GrantError::RelationsDisabled` | <code lang="pt">grant por relação exige RelationSchema no motor</code> |
-| `GrantError::UnknownFunction` | <code lang="pt">condição chama função não registrada: {'{0}'}</code> |
-| `GrantError::InvalidWindow` | <code lang="pt">janela de validade inválida: {'{0}'}</code> |
-| `GrantError::InvalidField` | <code lang="pt">campo inválido '{'{0}'}': use segmentos [A-Za-z_][A-Za-z0-9_]* separados por ponto</code> |
-| `GrantError::UnknownField` | <code lang="pt">a permissão {'{permission}'} não declara o campo {'{field}'}</code> |
+| `EngineError::UnknownPermission` | `override exception names a permission outside the catalog: {0}` |
+| `GrantError::EmptyId` | `grant without an id` |
+| `GrantError::UnknownPermission` | `unknown permission: {0}` |
+| `GrantError::UnknownTargetKind` | `unregistered target kind: {0}` |
+| `GrantError::TargetNotAllowed` | `permission {permission} does not accept target {target}` |
+| `GrantError::OverrideOnly` | `permission {0} applies only through an override and cannot be named in a grant` |
+| `GrantError::RelationsDisabled` | `a relation grant needs a RelationSchema in the engine` |
+| `GrantError::UnknownFunction` | `condition calls an unregistered function: {0}` |
+| `GrantError::InvalidWindow` | `invalid validity window: {0}` |
+| `GrantError::InvalidField` | `invalid field '{0}': use dot-separated segments of [A-Za-z_][A-Za-z0-9_]*` |
+| `GrantError::UnknownField` | `permission {permission} does not declare the field {field}` |
 
 </ApiWide>
 
@@ -257,6 +260,15 @@ The Rust core has no string error codes; the packages and the server map each va
 ## Fields and revisions
 
 A field permission narrows what a subject may use inside a resource; a revision pins a decision to a point in the history of a data scope. Walk-throughs: [Field permissions](/docs/modeling/field-permissions) and [Consistency](/docs/storage/consistency).
+
+<ApiWide>
+
+| Engine method | Signature |
+| --- | --- |
+| `allowed_fields` | `pub fn allowed_fields(&self, ctx: &Context<'_>, subject: &Subject, permission: &str, resource: &Resource) -> FieldSet` |
+| `explain_fields` | `pub fn explain_fields(&self, ctx: &Context<'_>, subject: &Subject, permission: &str, resource: &Resource) -> FieldExplanation` |
+
+</ApiWide>
 
 #### `FieldSet`
 
@@ -518,7 +530,7 @@ Holding a permission requires holding its `depends_on` prerequisites on the same
 
 #### `NonDelegable`
 
-A permission marked `PermissionDef::non_delegable`(crate::PermissionDef::non_delegable) is only granted by an actor who holds `manager` on the resource: having the permission is not enough to pass it on.
+A permission marked with `PermissionDef::non_delegable` is only granted by an actor who holds `manager` on the resource: having the permission is not enough to pass it on.
 
 <ApiWide>
 
@@ -530,7 +542,7 @@ A permission marked `PermissionDef::non_delegable`(crate::PermissionDef::non_del
 
 #### `ManagementOnly`
 
-A permission marked `PermissionDef::management_only`(crate::PermissionDef::management_only) is only granted to the management `roles`: never straight to a user, a principal or an ordinary role.
+A permission marked with `PermissionDef::management_only` is only granted to the management `roles`: never straight to a user, a principal or an ordinary role.
 
 <ApiWide>
 
@@ -688,7 +700,7 @@ The answer of `Engine::why_not`: what denied and what would allow.
 
 #### `SEPARATION_PREFIX`
 
-Prefix of the name a dynamic rule has as an override (`separation:&lt;rule>`), in the reason of the decision and in the explanation.
+Prefix of the name a dynamic rule has as an override (`separation:<rule>`), in the reason of the decision and in the explanation.
 
 #### `Clash`
 
@@ -1689,11 +1701,11 @@ Needs the `exclusive` feature. One holder per resource, with priority, preemptio
 
 #### `DEFAULT_HOLD_PERMISSION`
 
-Permission that allows holding a resource exclusively, unless configured otherwise.
+Permission that allows holding a resource exclusively, unless configured otherwise: `exclusive.hold`.
 
 #### `DEFAULT_PREEMPT_PERMISSION`
 
-Permission that allows taking a resource from a lower-priority holder, unless configured otherwise.
+Permission that allows taking a resource from a lower-priority holder, unless configured otherwise: `exclusive.preempt`.
 
 #### `Lease`
 
@@ -1736,11 +1748,11 @@ Request to own `resource` on behalf of `holder`.
 
 #### `Preemption`
 
-Whether `ExclusiveRegistry::acquire` may take a resource from a lower-priority holder.
+Whether `ExclusiveRegistry::acquire` may take a resource from a lower-priority holder. `Forbidden` keeps a held resource with its holder; `Allowed` lets a claim with a strictly higher priority take it. An equal priority never preempts.
 
 #### `Acquisition`
 
-Outcome of an acquisition.
+Outcome of an acquisition: `Granted` (the resource was free, its lease had run out, or the claimant already held it), `Preempted { previous }` (tell the previous holder) or `Busy { holder }`. A refused claim is `Busy`, not an error.
 
 <ApiWide>
 
@@ -1752,7 +1764,7 @@ Outcome of an acquisition.
 
 #### `OwnedChange`
 
-Outcome of a change only the holder can make: `ExclusiveStore::renew_lease` and `ExclusiveStore::release_lease`.
+Outcome of a change only the holder can make, `ExclusiveStore::renew_lease` and `ExclusiveStore::release_lease`: `Applied(lease)`, `NotHeld` or `NotHolder { holder }`.
 
 <ApiWide>
 
@@ -1768,9 +1780,15 @@ Failure to read or write the lease store.
 
 #### `ExclusiveError`
 
+Why an operation of `ExclusiveRegistry` failed. A refused claim is not an error. The variants are `ZeroTtl`, `NotHeld`, `NotHolder`, `AnonymousSubject`, `UnidentifiedResource`, `TtlTooLong`, `Denied`, `UnknownPermission`, `Store` and, with the `audit` feature, `Audit` (the change was applied but its record could not be written). The enum is `#[non_exhaustive]`.
+
 #### `ExclusiveStore`
 
-Persistence of the leases, one per resource.
+Persistence of the leases, one per resource. `get`, `put`, `remove` and `leases` are plain reads and writes. `acquire_lease`, `renew_lease`, `release_lease` and `remove_expired` have defaults that read, decide and write; a store shared between processes overrides them with atomic operations. `strig-postgres` and `strig-redis` provide such stores.
+
+#### `priority_from_attr`
+
+`pub fn priority_from_attr(subject: &Subject, key: &str) -> Option<i64>` reads a priority from an integer attribute of the subject. Any other type, or a missing attribute, is `None`.
 
 #### `MemoryExclusiveStore`
 
@@ -1798,7 +1816,7 @@ Names of the permissions the checked acquisition asks the engine for.
 
 #### `ExclusiveRegistry`
 
-Exclusive ownership of resources over a store.
+Exclusive ownership of resources over a store. `renew` and `release` check no permission: the caller vouches for the holder, and only the `_checked` variants ask the engine. `renew` and `renew_checked` write no audit record. `with_audit` needs the `audit` feature.
 
 <ApiWide>
 
@@ -1824,7 +1842,7 @@ Exclusive ownership of resources over a store.
 
 ## Real time: strig-sync
 
-`strig-sync = "0.10"`. A permission change becomes a `Change` notice; the `Hub` delivers it to the sessions and caches of this instance and publishes it on a `Transport` for the others. A notice never carries grants: whoever receives it reloads from its own source.
+`strig-sync = "1.0"`. A permission change becomes a `Change` notice; the `Hub` delivers it to the sessions and caches of this instance and publishes it on a `Transport` for the others. A notice never carries grants: whoever receives it reloads from its own source.
 
 <ApiGroup>
   <ApiItem id="hub-builder" name="Hub::builder" sig={"pub fn builder() -> HubBuilder\npub fn new() -> Self"}>
@@ -1847,8 +1865,8 @@ Exclusive ownership of resources over a store.
 ### Change
 
 <ApiGroup>
-  <ApiItem level={4} id="change-struct" name="Change" sig={"pub struct Change { pub kind: ChangeKind, pub scope: Anchor, pub subject: Option<String>, pub id: Option<String>, pub origin: String, pub seq: u64, pub at: u64 }"}>
-    What changed and on which step of the path. `origin`, `seq` and `at` are filled in by the hub. Serialized as JSON, which is also the wire format of the transports.
+  <ApiItem level={4} id="change-struct" name="Change" sig={"pub struct Change { pub kind: ChangeKind, pub scope: Anchor, pub subject: Option<String>, pub id: Option<String>, pub origin: String, pub seq: u64, pub at: u64, pub revision: Option<Revision> }"}>
+    What changed and on which step of the path. `origin`, `seq` and `at` are filled in by the hub. `revision` is the revision the store gave the write the notice announces; it is absent for expiry and resync. Serialized as JSON, which is also the wire format of the transports. `Change::to_json` and `from_json` convert, and `affects(subject, scope)` says whether a session watching `scope` should hear it.
   </ApiItem>
   <ApiItem level={4} id="change-kind" name="ChangeKind" sig={"pub enum ChangeKind { Grants, Tuples, Roles, Catalog, Custom, Resync }"}>
     `Custom` is an application change that also invalidates permissions, such as a customer plan. `Resync` means the node lost changes and must reload everything.
@@ -1865,7 +1883,8 @@ Exclusive ownership of resources over a store.
 | `Change::catalog`, `Change::resync` | `pub fn catalog() -> Self` |
 | `Change::expiry` | `pub fn expiry(subject: impl Into<String>) -> Self` |
 | `Change::expiry_for_everyone` | `pub fn expiry_for_everyone() -> Self` |
-| `for_subject`, `with_id` | `pub fn for_subject(mut self, subject: impl Into<String>) -> Self` |
+| `for_subject`, `with_id`, `with_revision` | `pub fn for_subject(mut self, subject: impl Into<String>) -> Self` |
+| `Change::for_tuple` | `pub fn for_tuple(tuple: &strig::Tuple) -> Self`; `tuple()` reads it back. |
 
 </ApiWide>
 
@@ -1876,7 +1895,7 @@ Exclusive ownership of resources over a store.
     The medium between instances. Delivery is at most once: the hub covers a gap with `Resync`. `strig-redis` and `strig-postgres` implement it; another broker plugs in the same way. `MemoryTransport::new(capacity: usize)` is for tests and shares one channel between clones.
   </ApiItem>
   <ApiItem level={4} id="transport-error" name="TransportError" sig={"pub enum TransportError { Connection(String), Decode(String), Closed }"}>
-    Match on the variant: the text is Portuguese.
+    Match on the variant. The text is English (`connection: ...`, `invalid message: ...`, `transport closed`).
   </ApiItem>
 </ApiGroup>
 
@@ -1886,8 +1905,8 @@ Exclusive ownership of resources over a store.
   <ApiItem level={4} id="session-open" name="Session::open" sig={"pub fn open(hub: &Hub, subject: Subject, scopes: Vec<Resource>, provider: Option<Arc<dyn CapabilityProvider>>, options: SessionOptions) -> (SessionControl, SessionStream)"}>
     A client's session, independent of the web framework. The stream yields the `ServerMessage`s to write to SSE or WebSocket; the control passes on what the client sends.
   </ApiItem>
-  <ApiItem level={4} id="session-options" name="SessionOptions" sig={"pub struct SessionOptions { pub heartbeat: Option<Duration>, pub buffer: usize }"}>
-    The `ping` interval, 25 s by default, and the messages queued for a slow client, 64 by default.
+  <ApiItem level={4} id="session-options" name="SessionOptions" sig={"pub struct SessionOptions { pub heartbeat: Option<Duration>, pub buffer: usize, pub max_scopes: usize, pub min_revision: Option<Revision>, pub scope_filter: Option<ScopeFilter> }"}>
+    Start from `SessionOptions::default()` and chain `with_heartbeat`, `with_buffer`, `with_max_scopes`, `with_min_revision` and `with_scope_filter`. The `ping` interval is 25 s by default, the messages queued for a slow client 64, and the scopes one session watches `DEFAULT_MAX_SCOPES` (256); a `watch` past the cap gets a `too_many_scopes` error. `with_scope_filter(|subject, scope| ..)` authorizes the scopes a client asks for: a refused scope is dropped at open, or answered with `scope_not_allowed` on `watch`. Without a filter every scope is accepted, so set one when scopes come from the client. `with_min_revision` requires every set to come from data at that revision or later.
   </ApiItem>
   <ApiItem level={4} id="session-control" name="SessionControl" sig={"pub async fn send(&self, message: ClientMessage) -> bool\npub async fn handle_text(&self, text: &str) -> Result<bool, serde_json::Error>"}>
     `send` returns `false` once the session ended. `handle_text` takes a WebSocket text frame; invalid JSON is an error and the session goes on.
@@ -1898,13 +1917,14 @@ Exclusive ownership of resources over a store.
 
 | Message | Direction | Fields |
 | --- | --- | --- |
-| `ServerMessage::Hello` | server to client | `origin`, `subject` |
-| `ServerMessage::Capabilities` | server to client | `scope`, `set`: replaces the previous set |
+| `ServerMessage::Hello` | server to client | `origin`, `subject`, `version` |
+| `ServerMessage::Capabilities` | server to client | `scope`, `set` (replaces the previous set), `revision` when the source tracks one |
 | `ServerMessage::Change` | server to client | `change` |
 | `ServerMessage::Resync` | server to client | none: discard what you have and wait for new `capabilities` |
-| `ServerMessage::Error`, `Ping` | server to client | `message`; none |
+| `ServerMessage::Error`, `Ping` | server to client | `message`, a reason code such as `too_many_scopes`, `scope_not_allowed` or `revision_not_reached`; none |
 | `ClientMessage::Watch`, `Unwatch` | client to server | `scopes`; WebSocket only |
 | `ClientMessage::Refresh` | client to server | none: ask again for every watched scope |
+| `ClientMessage::RefreshAtLeast` | client to server | `revision`: like `Refresh`, with every set computed from data at that revision or later |
 
 </ApiWide>
 
@@ -1917,10 +1937,10 @@ Exclusive ownership of resources over a store.
     Computes what a session sends to its client. `evaluate` and `now_ms` have defaults; override `evaluate` when you know the candidate grants, so the expiry notice sees grants that start later.
   </ApiItem>
   <ApiItem level={4} id="grant-loader" name="GrantLoader" sig={"pub trait GrantLoader: Send + Sync + 'static { async fn load(&self, subject: &Subject, scope: &Resource) -> Result<Vec<Grant>, BoxError>; }"}>
-    Fetches the candidate grants of a subject in a scope. Return the grants that start later too. A `Vec<Grant>` is a loader.
+    Fetches the candidate grants of a subject in a scope. Return the grants that start later too. A `Vec<Grant>` is a loader. `revision()` is optional: return the revision of the data (read before `load`) and the provider can answer a request that requires one.
   </ApiItem>
-  <ApiItem level={4} id="engine-provider" name="EngineProvider" sig={"pub fn new(engine: Arc<Engine>, loader: L) -> Self\npub fn with_clock(mut self, clock: impl Fn() -> u64 + Send + Sync + 'static) -> Self\npub fn with_cache(mut self, cache: Arc<CapabilityCache>) -> Self"}>
-    The default provider: loads through the loader, filters with `Engine::capabilities`, stores in the cache. Register the same cache on the hub with `hub.on_change(cache.clone())`.
+  <ApiItem level={4} id="engine-provider" name="EngineProvider" sig={"pub fn new(engine: Arc<Engine>, loader: L) -> Self\npub fn with_clock(mut self, clock: impl Fn() -> u64 + Send + Sync + 'static) -> Self\npub fn with_cache(mut self, cache: Arc<CapabilityCache>) -> Self\npub fn with_consistency(mut self, options: ConsistencyOptions) -> Self"}>
+    The default provider: loads through the loader, filters with `Engine::capabilities`, stores in the cache. Register the same cache on the hub with `hub.on_change(cache.clone())`. A decision that requires a revision waits for the loader to reach it, one second by default polling every 25 ms (`ConsistencyOptions`), then fails with a `ConsistencyError` whose `code()` is `revision_not_reached`, `revision_scope_mismatch`, `revision_untracked` or `source_unavailable`. It never answers from older data.
   </ApiItem>
   <ApiItem level={4} id="capability-cache" name="CapabilityCache" sig={"pub fn new(ttl: Duration, capacity: usize) -> Self\npub fn get(&self, subject: &Subject, scope: &Resource) -> Option<CapabilitySet>\npub fn insert(&self, subject: &Subject, scope: &Resource, set: CapabilitySet)"}>
     A cache of `CapabilitySet`, invalidated by the hub. `TtlCache<K, V>` is the generic one underneath.
@@ -1929,14 +1949,14 @@ Exclusive ownership of resources over a store.
 
 ## axum routes: strig-axum
 
-`strig-axum = "0.10"`. Authentication stays with your application: your handler identifies the subject and calls the route.
+`strig-axum = "1.0"`. Authentication stays with your application: your handler identifies the subject and calls the route.
 
 <ApiGroup>
   <ApiItem id="realtime-new" name="Realtime::new" sig={"pub fn new(hub: Hub) -> Self\npub fn with_provider(mut self, provider: Arc<dyn CapabilityProvider>) -> Self\npub fn with_options(mut self, options: SessionOptions) -> Self\npub fn hub(&self) -> &Hub"}>
     The hub, an optional provider and the session options, shared by the routes. With a provider, a session sends the capabilities of each scope and again on every change. `Realtime` is `Clone`, so it fits axum state.
   </ApiItem>
   <ApiItem id="realtime-sse" name="Realtime::sse" pick="sse" sig={"pub fn sse(&self, subject: Subject, scopes: Vec<Resource>) -> Sse<impl Stream<Item = Result<Event, Infallible>> + use<>>"}>
-    A `text/event-stream` response. SSE is one-way, so the scopes are fixed when the connection opens.
+    A `text/event-stream` response. SSE is one-way, so the scopes are fixed when the connection opens. `sse_at_least(subject, scopes, min_revision: Revision)` is the same for a client that reconnects with `?min_revision=`: no set is sent until it comes from data at that revision or later.
   </ApiItem>
   <ApiItem id="realtime-websocket" name="Realtime::websocket" sig={"pub fn websocket(&self, upgrade: WebSocketUpgrade, subject: Subject, scopes: Vec<Resource>) -> Response"}>
     Performs the upgrade and binds the socket to a session. The client can then send `watch`, `unwatch` and `refresh`; invalid JSON gets an `error` message and the socket stays open.
@@ -1949,10 +1969,10 @@ Both are a `Transport` for `Hub::builder().transport(..)`.
 
 <ApiGroup>
   <ApiItem id="redis-transport" name="RedisTransport::new" pick="redis" sig={"pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>\npub fn from_client(client: Client, channel: impl Into<String>) -> Self\npub fn channel(&self) -> &str"}>
-    `strig-redis = "0.10"`. Redis pub/sub. Publishing reconnects on its own; each `subscribe` opens a dedicated connection, and when it drops the hub reopens it and emits `Resync`.
+    `strig-redis = "1.0"`. Redis pub/sub. Publishing reconnects on its own; each `subscribe` opens a dedicated connection, and when it drops the hub reopens it and emits `Resync`.
   </ApiItem>
   <ApiItem id="pg-transport" name="PgTransport::new" pick="pg" sig={"pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>\npub fn with_tls<T>(url: &str, channel: impl Into<String>, tls: T) -> Result<Self, TransportError>"}>
-    `strig-postgres = "0.10"`. Postgres `LISTEN/NOTIFY`, without TLS or with any `tokio-postgres` connector.
+    `strig-postgres = "1.0"`. Postgres `LISTEN/NOTIFY`, without TLS or with any `tokio-postgres` connector.
   </ApiItem>
   <ApiItem id="pg-notify" name="strig_postgres::notify" sig={"pub async fn notify<C: GenericClient + Sync>(client: &C, channel: &str, change: &Change) -> Result<(), TransportError>"}>
     Sends a change through a client or a transaction. `NOTIFY` goes out on commit, so a notice sent in the transaction that writes the grant goes out only if the write does. It arrives without an origin, so every instance delivers it, the writer included. `MAX_PAYLOAD` is 7999 bytes.
@@ -1967,7 +1987,8 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 | Item | Signature | What it does |
 | --- | --- | --- |
-| `PgTables::new` | `pub fn new(grants: impl Into<String>, tuples: impl Into<String>) -> Result<Self, PgQueryError>` | Names the two tables; the default is `strig_grants` and `strig_tuples`. |
+| `PgTables::new` | `pub fn new(grants: impl Into<String>, tuples: impl Into<String>) -> Result<Self, PgQueryError>` | Names the grants and tuples tables (at most 47 bytes each); the default is `strig_grants` and `strig_tuples`. The other tables (`strig_roles`, `strig_pending`, `strig_recert`, `strig_exclusive`, `strig_migrations`) keep their defaults. |
+| `PgTables::with_prefix`, `in_schema` | `pub fn with_prefix(self, prefix: &str) -> Result<Self, PgQueryError>` | `with_prefix` names all seven tables `<prefix>_grants`, `<prefix>_tuples` and so on; `in_schema(schema)` puts them in a schema that `migrate_with` creates. |
 | `PgTables::schema_sql` | `pub fn schema_sql(&self) -> String` | The DDL of both tables and their indexes. Safe to run twice. |
 | `PgTables::put_grant` | `pub async fn put_grant<C: GenericClient>(&self, client: &C, grant: &Grant) -> Result<(), PgQueryError>` | Stores a grant. |
 | `PgTables::grants_by_permission` | `pub async fn grants_by_permission<C: GenericClient>(&self, client: &C, permissions: &[&str], now: Option<u64>) -> Result<Vec<Grant>, PgQueryError>` | Loads the rows a listing reads. `grants_by_target_kind` and `grants_by_subject` are the siblings. |
@@ -1982,7 +2003,7 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 ### Postgres stores
 
-`strig-postgres = "0.10"`. Every store is built from a `PgTables` and a connection URL; each has a `connect_with_tls` twin that takes a TLS connector, and `with_timeout` bounds every statement.
+`strig-postgres = "1.0"`. Every store is built from a `PgTables` and a connection URL; each has a `connect_with_tls` twin that takes a TLS connector, and `with_timeout` bounds every statement.
 
 <ApiWide>
 
@@ -1996,7 +2017,8 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 | `PgStore::reload` | `pub async fn reload<C: GenericClient>(&self, client: &C) -> Result<(), PgQueryError>` | Reads both again; `reload_grants` and `reload_tuples` read one. |
 | `PgStore::is_stale` | `pub fn is_stale(&self) -> bool` | True when the last reload failed; cleared by the next one that succeeds. |
 | `PgStore::grants` | `pub fn grants(&self) -> PgGrants` | A `GrantSource` and `GrantIndex` over the snapshot; `tuples` gives the `TupleStore` and `TupleIndex`. |
-| `PgStore::follow` | `pub fn follow<F, Fut, E>(&self, changes: broadcast::Receiver<Change>, connect: F, retry: Duration) -> JoinHandle<()>` | Reloads on every `Change`; a failed reload is retried every `retry` and the store reads as stale meanwhile. |
+| `PgStore::follow` | `pub fn follow<F, Fut, E>(&self, changes: broadcast::Receiver<Change>, connect: F, retry: Duration) -> JoinHandle<()>` | Applies each `Change` with `apply_change`, which reads only what the notice names when it can; a lagged receiver reloads everything. A notice that fails is retried every `retry` and the store reads as stale meanwhile. |
+| `next_revision`, `current_revision` | `pub async fn next_revision<C: GenericClient + Sync>(client: &C, sequence: &str, scope: &str) -> Result<Revision, TransportError>` | Take, or read, the revision of `scope` from a Postgres sequence. Call `next_revision` in the transaction that writes the change, so the revision commits with it; a rollback leaves only a gap. |
 | `PgTables::assign_role` | `pub async fn assign_role<C: GenericClient>(&self, client: &C, subject: &Subject, role: &RoleAssignment) -> Result<(), PgQueryError>` | Stores a role assignment; `revoke_role`, `roles_of` and `subject` are the siblings. |
 | `PgTables::commit_mutation` | `pub async fn commit_mutation<C: GenericClient + Sync>(&self, client: &C, channel: &str, mutation: &Mutation) -> Result<Option<Change>, PgQueryError>` | Applies a governed `Mutation` and notifies on `channel`, in one transaction under `lock_governance`. |
 | `PgPendingStore` | `connect(url: &str, tables: PgTables) -> Result<Self, PgQueryError>` | A `PendingStore` in a table; `due(now)` lists requests past their deadline. |
@@ -2007,7 +2029,11 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 ### Redis store
 
-`strig-redis = "0.10"` has one public type, `RedisExclusiveStore`, an `ExclusiveStore` for a resource held across processes.
+`strig-redis = "1.0"` has two stores besides the transport, each behind a default feature: `RedisStore` (`store`) keeps grants, tuples and role assignments for processes that share them, and `RedisExclusiveStore` (`exclusive`) is an `ExclusiveStore` for a resource held across processes.
+
+`RedisStore::new(url, prefix)` does not connect; the prefix must be non-empty and have no braces. Every key sits under `{<prefix>}`, so a cluster keeps them in one hash slot. `init()` writes the schema version (`SCHEMA_VERSION`, `"1"`). Each write is one `MULTI`/`EXEC` that also bumps a revision counter: `revision()` tells a poller whether anything changed, and `snapshot()` returns `StoreSnapshot { revision, grants, tuples }`. The writers are `put_grant`, `delete_grant`, `put_tuple`, `delete_tuple`, `assign_role` and `revoke_role`; `all_grants`, `all_tuples` and `roles_of` read. A value that does not decode, or another schema version, is a `RedisStoreError` (`Connection`, `Decode` or `Invalid`), never a partial set. `commit_mutation_guarded(mutation, judge)` judges a governed `Mutation` over a fresh snapshot and writes it, starting again if another writer moved the revision (up to 16 attempts); `GuardedError` is `Refused(E)` or `Store(RedisStoreError)`. `commit_mutation` writes without that guard and returns the `Change` to publish.
+
+`RedisExclusiveStore`:
 
 <ApiWide>
 
@@ -2015,24 +2041,24 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 | --- | --- | --- |
 | `new` | `pub fn new(url: &str, prefix: impl Into<String>) -> Result<Self, StoreError>` | Does not connect yet; fails if the URL does not parse or the prefix is empty. `prefix` namespaces every key. |
 | `from_client` | `pub fn from_client(client: Client, prefix: impl Into<String>) -> Result<Self, StoreError>` | Reuses a client you already have. |
-| `with_timeout` | `pub fn with_timeout(mut self, timeout: Duration) -> Self` | Bounds every command. |
+| `with_timeout` | `pub fn with_timeout(mut self, timeout: Duration) -> Self` | Bounds connecting, reading and writing; a call that times out fails closed. Default 5 seconds. |
 | `with_retention` | `pub fn with_retention(mut self, retention: Duration) -> Self` | How long a lease that ran out stays in Redis for the sweep to find. Default one hour. |
 
 </ApiWide>
 
 ## Decision server: strig-server
 
-`strig-server = "0.10"`, with the `client` feature on by default. The server answers over HTTP from a `DecisionSource` you provide and decides with its own clock. It does no authentication and no rate limiting: put it behind your gateway. Any answer that is not a `200` from a decision route means no access.
+`strig-server = "1.0"`, with the `client` feature on by default. The server answers over HTTP from a `DecisionSource` you provide and decides with its own clock. It does no authentication and no rate limiting: put it behind your gateway. Any answer that is not a `200` from a decision route means no access.
 
 <ApiGroup>
   <ApiItem id="decision-server" name="DecisionServer::router" pick="server" sig={"pub fn new(source: Arc<dyn DecisionSource>) -> Self\npub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self\npub fn with_config(mut self, config: ServerConfig) -> Self\npub fn router(self) -> Router"}>
     Builds the axum router. Routes: `POST /v1/check`, `/v1/check/batch`, `/v1/list`, `/v1/who`, `/v1/access`, and `GET /health/live`, `/health/ready`.
   </ApiItem>
   <ApiItem id="decision-source" name="DecisionSource" sig={"pub trait DecisionSource: Send + Sync + 'static { async fn snapshot(&self) -> Result<Arc<Snapshot>, SourceError>; }"}>
-    Loads the data of one answer. When it fails, the server answers 503 and denies. `Snapshot::new(engine: Arc<Engine>, grants: Vec<Grant>)` holds the engine and the grants; `MemorySource::new(snapshot)` keeps one in memory, and `replace` swaps it without a restart.
+    Loads the data of one answer. When it fails, the server answers 503 and denies. `Snapshot::new(engine: Arc<Engine>, grants: Vec<Grant>)` holds the engine and the grants; `MemorySource::new(snapshot)` keeps one in memory, and `replace` swaps it without a restart. `Snapshot::with_revision` and `with_tuples` add the revision of the data and the relation tuples. `SystemClock`, `MonotonicClock` and `ManualClock` (for tests) implement `Clock`.
   </ApiItem>
-  <ApiItem id="server-config" name="ServerConfig" sig={"pub fn with_max_body_bytes(mut self, bytes: usize) -> Self\npub fn with_max_batch(mut self, items: usize) -> Self\npub fn with_max_resources(mut self, items: usize) -> Self\npub fn with_default_timeout(mut self, timeout: Duration) -> Self\npub fn with_max_timeout(mut self, timeout: Duration) -> Self\npub fn with_query_limits(mut self, limits: QueryLimits) -> Self\npub fn with_max_work(mut self, work: usize) -> Self\npub fn with_max_concurrent_work(mut self, slots: usize) -> Self"}>
-    The limits. Defaults: body 1 MiB, batch 256 checks, 1000 resources, work 1 000 000 (checks times grants), deadline 2 s with a ceiling of 10 s. A request sets its deadline with the `x-strig-timeout-ms` header.
+  <ApiItem id="server-config" name="ServerConfig" sig={"pub fn with_max_body_bytes(mut self, bytes: usize) -> Self\npub fn with_max_batch(mut self, items: usize) -> Self\npub fn with_max_resources(mut self, items: usize) -> Self\npub fn with_default_timeout(mut self, timeout: Duration) -> Self\npub fn with_max_timeout(mut self, timeout: Duration) -> Self\npub fn with_query_limits(mut self, limits: QueryLimits) -> Self\npub fn with_max_work(mut self, work: usize) -> Self\npub fn with_max_concurrent_work(mut self, slots: usize) -> Self\npub fn with_max_revision_waiters(mut self, waiters: usize) -> Self\npub fn with_max_contextual_tuples(mut self, tuples: usize) -> Self"}>
+    The limits. Defaults: body 1 MiB, batch 256 checks, 1000 resources, work 1 000 000 (checks times grants), deadline 2 s with a ceiling of 10 s, one work slot per CPU, 64 requests waiting for a revision, 100 contextual tuples per request. A request sets its deadline with the `x-strig-timeout-ms` header.
   </ApiItem>
 </ApiGroup>
 
@@ -2043,7 +2069,7 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 | 400 | `malformed_json`, `invalid_request`, `batch_too_large`, `too_many_resources` | The request is wrong; retrying it unchanged fails again. |
 | 404, 405 | `not_found`, `method_not_allowed` | No such route, or the wrong method. |
 | 413, 415 | `body_too_large`, `unsupported_media_type` | The body is over the limit, or is not `application/json`. |
-| 503 | `source_unavailable`, `query_limit_exceeded`, `overloaded`, `relation_depth_exceeded`, `deadline_exceeded`, `clock_unavailable`, `internal` | The server could not decide: deny, and retry later. |
+| 503 | `source_unavailable`, `query_limit_exceeded`, `overloaded`, `relation_depth_exceeded`, `deadline_exceeded`, `revision_not_reached`, `revision_mismatch`, `clock_unavailable`, `internal` | The server could not decide: deny, and retry later. |
 
 </ApiWide>
 
@@ -2095,11 +2121,13 @@ All times are milliseconds since the Unix epoch, UTC. The server decides with it
 | `POST /v1/check/batch` | `{"checks": [...]}` | `{"results": [...]}` in request order. All or nothing: a failure is one error, never partial results. |
 | `POST /v1/list` | `subject`, `permission`, `kind`, optional `layout`, `resources`, `env`, `at` | `kind`, `permission`, `exact`, `shape`, `residual`, `warnings`, `evaluated_at`, and `ids` when `resources` was sent. Never read `residual` as an allow. |
 | `POST /v1/who` | `permission`, optional `resource`, `env`, `at` | `entries` (each with a typed `subject` and the `via` that grants it), `except`, `evaluated_at`. |
-| `POST /v1/access` | `resource`, `env`, `at` | Who holds which permission on the resource, with the path that decided each. |
+| `POST /v1/access` | `resource`, optional `env`, `at` | `parties` (each with a typed `subject` and its `permissions`), `evaluated_at`, `requested_at`. |
 | `GET /health/live` | none | `200 {"status":"live"}` while the process runs. |
 | `GET /health/ready` | none | `200 {"status":"ready"}` when the grant source answers; otherwise `503`, so the instance leaves the pool. |
 
 </ApiWide>
+
+Every route except the health checks also takes `contextualTuples` (or `contextual_tuples`): relation tuples that hold for that request only, never stored and never seen by another request. One with the identity of a stored tuple replaces it, so they must come from your application, never from an end user. The default limit is 100 per request; past it the answer is `400 invalid_request`. `check/batch` takes `min_revision` too, and its answer carries `revision`.
 
 `shape.type` in a list answer is `nothing`, `kind` (with `except`), `ids`, `within` (with `anchors`) or `compound` (with `expr`).
 
@@ -2121,6 +2149,8 @@ All times are milliseconds since the Unix epoch, UTC. The server decides with it
 | Work (checks × grants) | 1 000 000 | `503 query_limit_exceeded` |
 | `QueryLimits` for `list`, `who`, `access` | 1000 and 100 000 | `503 query_limit_exceeded` |
 | Work slots | one per CPU | `503 overloaded` |
+| Requests waiting for a revision | 64 | `503 overloaded` |
+| Contextual tuples per request | 100 | `400 invalid_request` |
 
 <a id="error-codes-server" />
 
@@ -2200,7 +2230,7 @@ With the `envoy` feature, `DecisionServer::envoy_service(EnvoyConfig)` builds th
 | A header (`with_subject_header`) or filter metadata (`with_subject_metadata`) | The subject id, of the kind `with_subject_kind` (default `user`), with the `authenticated` principal. A value that is empty, over 512 bytes or holds a comma is no subject. |
 | A header (`with_roles_header`), comma-separated | The roles, up to 64 of at most 512 bytes; past that there is no subject. |
 | `RouteRule::require(permission, ResourceTemplate::new(kind, id))` | The permission and the resource; `{param}` is filled from the path. A template naming a parameter the pattern lacks fails at configuration. |
-| `with_path_resolver` | The broader steps of the resource, as for AuthZEN. |
+| `with_path_resolver` | The broader steps of the resource, as for AuthZEN. `with_max_concurrent_streams` bounds the gRPC streams (default 256). |
 
 </ApiWide>
 
@@ -2248,14 +2278,14 @@ $ echo $?
 
 ## Policies at compile time: strig-macros
 
-`strig-macros = "0.10"`. A policy that does not validate does not build. Add `strig` with the `dsl` feature to your own `Cargo.toml`, and use the same version of both: `strig-macros` pins `strig` with `=`.
+`strig-macros = "1.0"`. A policy that does not validate does not build. Add `strig` with the `dsl` feature to your own `Cargo.toml`, and use the same version of both: `strig-macros` pins `strig` with `=`. Without the feature the build fails with `could not find dsl in strig`.
 
 <ApiGroup>
   <ApiItem id="policy-macro" name="policy!" pick="policy" sig={"policy!(\"<policy text>\")"}>
     Compiles and validates a policy written as a text literal. The result is a `strig::dsl::Policy`. An error stops the build and points at the literal, with `policy:line:column` counted inside the text. Prefer a raw string for anything with several lines.
   </ApiItem>
   <ApiItem id="include-policy-macro" name="include_policy!" sig={"include_policy!(\"<path>\")"}>
-    The same, from a file relative to the `CARGO_MANIFEST_DIR` of the caller. The file must be inside the crate, and paths through `target/` or a hidden component are refused, as are files over 4 MiB. An error reads `path:line:column: message`.
+    The same, from a file relative to the `CARGO_MANIFEST_DIR` of the caller. The file must be inside the crate. Paths through `target/` or a hidden component (such as `.env`), directories, files that are not UTF-8 and files over 4 MiB are refused. An error reads `path:line:column: message`.
   </ApiItem>
 </ApiGroup>
 
@@ -2269,20 +2299,20 @@ The expansion embeds the validated policy as JSON and reads that JSON back on ea
 
 <ApiGroup>
   <ApiItem id="js-load" name="load" pick="jsload" sig={"export function load(options: { backend: 'native' }): Promise<NativeStrig>\nexport function load(options?: { backend?: 'auto' | 'native' | 'wasm'; wasm?: unknown }): Promise<Strig>"}>
-    Loads a backend and returns `Engine`, `Context`, `Exclusive`, `auditEstimate`, `backend` and the policy-language functions (`compile`, `print`, `convert`, `format`, `isFormatted`, `loadProject`). `loadProjectDir` exists only on the native module.
+    Loads a backend and returns `Engine`, `Context`, `Exclusive`, `auditEstimate`, `backend` and the policy-language functions (`compile`, `print`, `convert`, `format`, `isFormatted`, `loadProject`). `loadProjectDir` exists only on the native module. `loadSync(options?)` loads without a promise (the native module in Node; in the browser pass `{ wasm }` with the bytes or a compiled `WebAssembly.Module`), and `loaded()` returns the engine once one of them finished, `undefined` before.
   </ApiItem>
   <ApiItem id="js-engine" name="Engine" sig={"constructor(spec: unknown, hooks?: EngineHooks)\ndecide(context: Context, request: DecisionRequest, now?: number | bigint): Decision\ncheck(context: Context, request: DecisionRequest, now?: number | bigint): boolean\nexplain(context: Context, request: DecisionRequest, now?: number | bigint): Explanation"}>
     Takes the same `EngineSpec` JSON as Rust and, optionally, `EngineHooks` (callbacks, audit sink and policy). `Engine<P extends string = string>` takes the union of your permission ids to make `check`, `decide`, `explain`, `list`, `whoCan`, `whoCanOn` and `checkFor` strict; see [Catalog types](/docs/javascript#catalog-types-for-the-frontend). `decide` returns the effect and a `reason` tagged by `kind`: `override`, `grant`, `no_applicable_grant`, `unknown_permission` or `missing_prerequisite`. The system clock is never used: pass `now`, or set it on the `Context`.
   </ApiItem>
   <ApiItem id="js-engine-more" name="Engine, the rest" sig={"capabilities(context: Context, subject: Subject, scope: Resource, now?: number | bigint): CapabilitySet\nvalidateGrant(grant: Grant): void\nlist(context: Context, subject: Subject, permission: string, kind: string, options?: ListOptions, now?: number | bigint): ListResult\nwhoCanOn(context: Context, permission: string, resource: Resource, now?: number | bigint): WhoCanOnResult\napply(input: ApplyInput): ApplyResult"}>
-    Also `whoCan`, `accessOf`, `checkFor`, `catalog`, `materialize` and `applyTemplate`. `apply` checks the invariants of a grant or role change and returns the violations, an audit record and `auditStatus`. `propose`, `resolve` and `expire` are the approval flow ([Approvals](/docs/approvals)); `flushAudit` and `auditStats` drive the retry queue ([Audit](/docs/audit)).
+    Also `whoCan`, `accessOf`, `checkFor`, `catalog`, `materialize` and `applyTemplate`. `whoCan`, `whoCanOn`, `accessOf` and `checkFor` take a last `options?: QueryOptions` with `contextualTuples`. `checkAsync`, `decideAsync`, `explainAsync`, `checkManyAsync` and `listAsync` are the variants for `hooks.resolver` functions that return promises (`resourcePath`, `subjectRoles`); the synchronous methods count a resolver that returns a promise as failed. `apply` checks the invariants of a grant or role change and returns the violations, an audit record and `auditStatus`. `propose`, `resolve` and `expire` are the approval flow ([Approvals](/docs/approvals)); `flushAudit` and `auditStats` drive the retry queue ([Audit](/docs/audit)).
   </ApiItem>
   <ApiItem id="js-context" name="Context" sig={"constructor(init?: { grants?: Grant[]; tuples?: unknown[]; env?: Record<string, unknown>; now?: number | bigint | null; limits?: QueryLimits })"}>
     The grants of a decision. Change it with `setGrants`, `addGrant`, `removeGrant`, `addTuple`, `setEnv`, `setNow` and `setLimits`. The instant persists, so a long-lived `Context` needs `setNow` on every request.
   </ApiItem>
 </ApiGroup>
 
-Every error the binding throws has a stable `error.code`, the same on both backends: `INVALID_ARGUMENT`, `INVALID_INPUT`, `INVALID_SPEC`, `INVALID_GRANT`, `UNKNOWN_SUBJECT`, `QUERY_LIMIT_EXCEEDED`, `RELATION_DEPTH_EXCEEDED`, `QUERY_ERROR`, `UNKNOWN_INVARIANT`, `REENTRANT_CALL`, the `EXCLUSIVE_*` and `DSL_*` codes, and `INTERNAL`. A scalar argument that is not accepted, such as `NaN` or a negative instant, is `INVALID_ARGUMENT`; it is never coerced.
+Every error the binding throws has a stable `error.code`, the same on both backends: `INVALID_ARGUMENT`, `INVALID_INPUT`, `INVALID_SPEC`, `INVALID_GRANT`, `UNKNOWN_SUBJECT`, `QUERY_LIMIT_EXCEEDED`, `RELATION_DEPTH_EXCEEDED`, `QUERY_ERROR`, `UNKNOWN_INVARIANT`, `REENTRANT_CALL`, the `EXCLUSIVE_*` and `DSL_*` codes, `INTERNAL`, and two that only the JavaScript resolver hooks raise: `RESOLVER_FAILED` (a resolver threw, timed out or answered with the wrong shape) and `UNKNOWN_CATALOG_ENTRY` (`resolver.unknown: 'error'` and a kind, role or permission is not in the catalog). A scalar argument that is not accepted, such as `NaN` or a negative instant, is `INVALID_ARGUMENT`; it is never coerced.
 
 <ApiWide>
 
@@ -2305,7 +2335,7 @@ Every error the binding throws has a stable `error.code`, the same on both backe
     Express middleware that calls `next()` only on an allow. A caller with no subject gets 401, a deny 403, a decision that could not be made 503 and an extractor error 500; change them with `unauthenticatedStatus`, `denyStatus`, `failureStatus` and `errorStatus`. Pass exactly one of `local: { engine, context, now }` and `remote: RemoteClient`.
   </ApiItem>
   <ApiItem id="js-remote-client" name="RemoteClient" sig={"constructor(options: RemoteOptions)\ncheck(request: CheckInput): Promise<RemoteResult>\ncheckBatch(requests: CheckInput[]): Promise<RemoteResult[]>"}>
-    `RemoteOptions` is `{ url, timeoutMs?, fetch?, headers?, breaker? }`. The timeout is 2000 ms by default; the breaker opens after 5 failures for 30 000 ms. `allowed` is true only for a `200` whose effect is `allow`; a failure carries `failure`.
+    `RemoteOptions` is `{ url, timeoutMs?, fetch?, headers?, breaker?, minRevision? }`; `minRevision` makes every call read-your-writes, and `CheckInput.minRevision` overrides it for one check. The timeout is 2000 ms by default; the breaker opens after 5 failures for 30 000 ms. `allowed` is true only for a `200` whose effect is `allow`; a failure carries `failure`.
   </ApiItem>
 </ApiGroup>
 
@@ -2318,6 +2348,8 @@ Copied from the `.d.ts` files the package ships: the root, then one block per su
 ```ts title="TypeScript"
 function load(options: { backend: 'native' }): Promise<NativeStrig>
 function load(options?: { backend?: 'auto' | 'native' | 'wasm'; wasm?: unknown }): Promise<Strig>
+function loadSync(options?: { backend?: 'auto' | 'native'; wasm?: BufferSource | WebAssembly.Module }): Strig
+function loaded(): Strig | undefined
 class Context {
   constructor(init?: { grants?: Grant[]; tuples?: unknown[]; env?: Record<string, unknown>; now?: number | bigint | null; limits?: QueryLimits });
   setGrants(grants: Grant[]): void;
@@ -2342,6 +2374,11 @@ class Engine<P extends string = string> {
   explainFields(context: Context, request: DecisionRequest<P>, now?: number | bigint): FieldExplanation;
   checkMany(context: Context, requests: readonly DecisionRequest<P>[], now?: number | bigint): boolean[];
   explainMany(context: Context, requests: readonly DecisionRequest<P>[], now?: number | bigint): Explanation[];
+  checkAsync(context: Context, request: DecisionRequest<P>, now?: number | bigint): Promise<boolean>;
+  decideAsync(context: Context, request: DecisionRequest<P>, now?: number | bigint): Promise<Decision>;
+  explainAsync(context: Context, request: DecisionRequest<P>, now?: number | bigint): Promise<Explanation>;
+  checkManyAsync(context: Context, requests: readonly DecisionRequest<P>[], now?: number | bigint): Promise<boolean[]>;
+  listAsync(context: Context, subject: Subject, permission: PermissionArg<P>, kind: string, options?: ListOptions, now?: number | bigint): Promise<ListResult>;
   capabilities(context: Context, subject: Subject, scope: Resource, now?: number | bigint): CapabilitySet;
   validateGrant(grant: Grant): void;
   catalog(): unknown;
@@ -2358,10 +2395,10 @@ class Engine<P extends string = string> {
   flushAudit(): AuditStats;
   auditStats(): AuditStats;
   list(context: Context, subject: Subject, permission: PermissionArg<P>, kind: string, options?: ListOptions, now?: number | bigint): ListResult;
-  whoCan(context: Context, permission: PermissionArg<P>, now?: number | bigint): SubjectRef[];
-  whoCanOn(context: Context, permission: PermissionArg<P>, resource: Resource, now?: number | bigint): WhoCanOnResult;
-  accessOf(context: Context, resource: Resource, now?: number | bigint): Array<{ subject: SubjectRef; permissions: string[] }>;
-  checkFor(context: Context, subject: SubjectRef, permission: PermissionArg<P>, resource: Resource, subjects: Subject[], now?: number | bigint): CheckForResult;
+  whoCan(context: Context, permission: PermissionArg<P>, now?: number | bigint, options?: QueryOptions): SubjectRef[];
+  whoCanOn(context: Context, permission: PermissionArg<P>, resource: Resource, now?: number | bigint, options?: QueryOptions): WhoCanOnResult;
+  accessOf(context: Context, resource: Resource, now?: number | bigint, options?: QueryOptions): Array<{ subject: SubjectRef; permissions: string[] }>;
+  checkFor(context: Context, subject: SubjectRef, permission: PermissionArg<P>, resource: Resource, subjects: Subject[], now?: number | bigint, options?: QueryOptions): CheckForResult;
 }
 class Exclusive {
   constructor(options?: ExclusiveOptions);
@@ -2374,7 +2411,7 @@ class Exclusive {
 }
 ```
 
-Types: `AuditLevel`, `AuditFailMode`, `AuditDelivery`, `AuditRedaction`, `Subject`, `SubjectMatcher`, `ObjectRef`, `ErrorCode`, `BindingError`, `ConditionOperand`, `Weekday`, `Condition`, `Grant`, `Reason`, `Verdict`, `Decision`, `Explanation`, `ConditionTrace`, `CapabilitySet`, `FieldSet`, `FieldVerdict`, `FieldExplanation`, `WhyNotCause`, `WhyNotChange`, `WhyNotCaveat`, `Remedy`, `Remedies`, `WhyNotOptions`, `PermissionArg`, `DecisionRequest`, `RoleAssignment`, `Bypass`, `InvariantSpec`, `ImpactSource`, `ImpactOptions`, `Access`, `AccessChange`, `Impact`, `SeparationClash`, `PotentialClash`, `ApplyInput`, `TemplateGrant`, `RoleTemplate`, `MaterializeInput`, `Materialized`, `ApplyTemplateInput`, `ApplyTemplateResult`, `Violation`, `AccessVia`, `SubjectRef`, `FilterExpr`, `FilterShape`, `FilterResidual`, `ListOptions`, `ListResult`, `WhoCanOnResult`, `CheckForResult`, `QueryLimits`, `Lease`, `Acquisition`, `ExclusiveOptions`, `Suggestion`, `ApplyResult`, `ImpactResult`, `ApprovalRule`, `PendingStatus`, `PendingRequest`, `ElevationTarget`, `ElevationRule`, `ElevationRequest`, `ReviewState`, `ElevationInfo`, `ElevateInput`, `ElevateResult`, `ReviewerRule`, `ReviewerRoute`, `RecertScope`, `RecertDefaultAction`, `CampaignSpec`, `RecertDecision`, `RecertItemState`, `RecertItem`, `Campaign`, `CampaignReport`, `RecertifyInput`, `RecertifyResult`, `ApprovalFlowInput`, `ProposeInput`, `ResolveInput`, `ReviewImpactInput`, `ReviewImpactResult`, `ExpireInput`, `ProposeResult`, `ResolveResult`, `ExpireResult`, `AuditStats`, `AuditPolicy`, `ChainAnchors`, `ChainVerification`, `MerkleVerification`, `MerkleInclusionInput`, `MerkleConsistencyInput`, `TimestampInput`, `TimestampVerification`, `HostCondition`, `HostOverrideRequest`, `HostOverrideOutcome`, `HostOverride`, `HostProposal`, `HostInvariantResult`, `EngineHooks`, `PolicyLanguage`, `DslErrorCode`, `DslPlace`, `DslDiagnostic`, `DslError`, `PolicyPermission`, `MutuallyExclusive`, `ConflictingActions`, `PolicyCatalog`, `PolicyStrategy`, `PolicyDocument`, `PolicyNote`, `PolicySource`, `PolicyTestFixture`, `PolicyTestFile`, `PolicyTestCase`, `PolicyTestOutcome`, `PolicyTestResult`, `PolicyTestReport`, `PolicyDiffResponsible`, `PolicyDecisionChange`, `PolicyDiffUniverse`, `PolicyDiff`, `PolicyDiffFixture`, `PolicyDiffOptions`, `PolicyLintFinding`, `PolicyLintOptions`, `PolicyLanguageApi`, `NativePolicyLanguageApi`, `Strig`, `NativeStrig`.
+Types: `AuditLevel`, `AuditFailMode`, `AuditDelivery`, `AuditRedaction`, `Subject`, `SubjectMatcher`, `ObjectRef`, `ErrorCode`, `BindingError`, `ConditionOperand`, `Weekday`, `Condition`, `Grant`, `Reason`, `Verdict`, `Decision`, `Explanation`, `ConditionTrace`, `CapabilitySet`, `FieldSet`, `FieldVerdict`, `FieldExplanation`, `WhyNotCause`, `WhyNotChange`, `WhyNotCaveat`, `Remedy`, `Remedies`, `WhyNotOptions`, `PermissionArg`, `DecisionRequest`, `RoleAssignment`, `Bypass`, `InvariantSpec`, `ImpactSource`, `ImpactOptions`, `Access`, `AccessChange`, `Impact`, `SeparationClash`, `PotentialClash`, `ApplyInput`, `TemplateGrant`, `RoleTemplate`, `MaterializeInput`, `Materialized`, `ApplyTemplateInput`, `ApplyTemplateResult`, `Violation`, `AccessVia`, `SubjectRef`, `FilterExpr`, `FilterShape`, `FilterResidual`, `ListOptions`, `ListResult`, `WhoCanOnResult`, `CheckForResult`, `QueryLimits`, `Lease`, `Acquisition`, `ExclusiveOptions`, `Suggestion`, `ApplyResult`, `ImpactResult`, `ApprovalRule`, `PendingStatus`, `PendingRequest`, `ElevationTarget`, `ElevationRule`, `ElevationRequest`, `ReviewState`, `ElevationInfo`, `ElevateInput`, `ElevateResult`, `ReviewerRule`, `ReviewerRoute`, `RecertScope`, `RecertDefaultAction`, `CampaignSpec`, `RecertDecision`, `RecertItemState`, `RecertItem`, `Campaign`, `CampaignReport`, `RecertifyInput`, `RecertifyResult`, `ApprovalFlowInput`, `ProposeInput`, `ResolveInput`, `ReviewImpactInput`, `ReviewImpactResult`, `ExpireInput`, `ProposeResult`, `ResolveResult`, `ExpireResult`, `AuditStats`, `AuditPolicy`, `ChainAnchors`, `ChainVerification`, `MerkleVerification`, `MerkleInclusionInput`, `MerkleConsistencyInput`, `TimestampInput`, `TimestampVerification`, `HostCondition`, `HostOverrideRequest`, `HostOverrideOutcome`, `HostOverride`, `HostProposal`, `HostInvariantResult`, `EngineHooks`, `ResolverHooks`, `ResolverWarning`, `ResolvedRoles`, `QueryOptions`, `ElevationLimit`, `RoleDelta`, `PolicyLanguage`, `DslErrorCode`, `DslPlace`, `DslDiagnostic`, `DslError`, `PolicyPermission`, `MutuallyExclusive`, `ConflictingActions`, `PolicyCatalog`, `PolicyStrategy`, `PolicyDocument`, `PolicyNote`, `PolicySource`, `PolicyTestFixture`, `PolicyTestFile`, `PolicyTestCase`, `PolicyTestOutcome`, `PolicyTestResult`, `PolicyTestReport`, `PolicyDiffResponsible`, `PolicyDecisionChange`, `PolicyDiffUniverse`, `PolicyDiff`, `PolicyDiffFixture`, `PolicyDiffOptions`, `PolicyLintFinding`, `PolicyLintOptions`, `PolicyLanguageApi`, `NativePolicyLanguageApi`, `Strig`, `NativeStrig`.
 
 ### `/protocol`
 
@@ -2426,7 +2463,8 @@ Types: `PermissionClientOptions`.
 
 ```ts title="TypeScript"
 function change(kind: ChangeKind, scope: Anchor, extra?: Partial<Change>): Change
-function openSession({ hub, subject, scopes, provider, heartbeatMs, revision, minRevision, send, }: SessionOptions & { send: (message: ServerMessage) => void; }): Session
+const DEFAULT_MAX_SCOPES = 256
+function openSession({ hub, subject, scopes, provider, heartbeatMs, revision, minRevision, maxScopes, scopeFilter, onError, send, }: SessionOptions & { send: (message: ServerMessage) => void; }): Session
 function sseResponse(options: SessionOptions): Response
 function pipeSse(res: ServerResponse, options: SessionOptions): Session
 function engineProvider({ engine, Context, loadGrants, }: { engine: Engine; Context: typeof ContextClass; loadGrants: (subject: Subject, scope: Resource) => Promise<Grant[]> | Grant[]; }): Provider
@@ -2646,9 +2684,12 @@ function useCan<P extends string = string>(permission: PermissionArg<P>, resourc
 function useStrigStatus(): StrigStatus
 function useRequireRevision(): (revision: string) => void
 function Can<P extends string = string>({ permission, resource, fallback, children }: CanProps<P>): ReactNode
+function StrigEngineProvider<P extends string = string>({ create, load, wasm, connect, children }: StrigEngineProviderProps<P>): ReactNode
+function useStrigEngine(): StrigEngineState
+function useCanState<P extends string = string>(permission: PermissionArg<P>, resource: Resource): CanState
 ```
 
-Types: `StrigProviderProps`, `CanProps`.
+Types: `StrigProviderProps`, `CanProps`, `StrigEngineProviderProps`, `StrigEngineState`, `CanState`.
 
 ### `/angular`
 
@@ -2789,6 +2830,8 @@ class Engine:
         audit_redact: Optional[Callable[[JsonObject], JsonObject]] = None,
         on_audit_drop: Optional[Callable[[JsonObject], None]] = None,
         audit_policy: Optional[Mapping[str, Any]] = None,
+        policy_version: Optional[str] = None,
+        policy_hash: bool = False,
     ) -> None: ...
     def decide(self, context: Context, request: Request, now: Optional[int] = None) -> JsonObject: ...
     def check(self, context: Context, request: Request, now: Optional[int] = None) -> bool: ...
@@ -2830,12 +2873,27 @@ class Engine:
         options: Optional[Mapping[str, Any]] = None,
         now: Optional[int] = None,
     ) -> JsonObject: ...
-    def who_can(self, context: Context, permission: str, now: Optional[int] = None) -> List[JsonObject]: ...
+    def who_can(
+        self,
+        context: Context,
+        permission: str,
+        now: Optional[int] = None,
+        options: Optional[Mapping[str, Any]] = None,
+    ) -> List[JsonObject]: ...
     def who_can_on(
-        self, context: Context, permission: str, resource: Mapping[str, Any], now: Optional[int] = None
+        self,
+        context: Context,
+        permission: str,
+        resource: Mapping[str, Any],
+        now: Optional[int] = None,
+        options: Optional[Mapping[str, Any]] = None,
     ) -> JsonObject: ...
     def access_of(
-        self, context: Context, resource: Mapping[str, Any], now: Optional[int] = None
+        self,
+        context: Context,
+        resource: Mapping[str, Any],
+        now: Optional[int] = None,
+        options: Optional[Mapping[str, Any]] = None,
     ) -> List[JsonObject]: ...
     def check_for(
         self,
@@ -2845,6 +2903,7 @@ class Engine:
         resource: Mapping[str, Any],
         subjects: Sequence[Mapping[str, Any]],
         now: Optional[int] = None,
+        options: Optional[Mapping[str, Any]] = None,
     ) -> JsonObject: ...
 
 class Exclusive:
@@ -2925,13 +2984,13 @@ class DslError(StrigError):
 ## Go
 
 ```bash
-go get github.com/The-Hades-Organization/Strig/bindings/go@v0.10.0
+go get github.com/The-Hades-Organization/Strig/bindings/go@v1.0.2
 ```
 
 Go 1.22 or later. The engine is the Wasm module, run on wazero; there is no cgo. `Engine` and `Context` hold module memory, so `Close` them. An `Engine` is single-threaded: `Fork` gives each worker its own. Every error is a `*Error` with a stable `Code`; `errors.Is` matches two of them by `Code`. Walk-through: [Go](/docs/integrations/go).
 
 ```go
-engine, err := strig.NewEngine(spec)
+engine, err := strig.NewEngine(spec) // optional: strig.WithPolicyVersion("2026-11"), strig.WithPolicyHash()
 if err != nil { return err }
 defer engine.Close()
 
@@ -2950,7 +3009,9 @@ if strig.CodeOf(err) == "INVALID_GRANT" { /* ... */ }
 
 | Item | Signature |
 | --- | --- |
-| `NewEngine` | `func NewEngine(spec any) (*Engine, error)` |
+| `NewEngine` | `func NewEngine(spec any, opts ...EngineOption) (*Engine, error)` |
+| `WithPolicyVersion`, `WithPolicyHash` | `func WithPolicyVersion(version string) EngineOption`, `func WithPolicyHash() EngineOption`: stamp each decision (`Decision.PolicyVersion`, `Decision.PolicyHash`) with a version of your own or the canonical hash of the spec. |
+| `WithContextualTuples` | `func WithContextualTuples(tuples any) Option`: relation tuples for one `List` or `WhoCan` call; `Check`, `Explain` and `CheckMany` read a `contextualTuples` list from the request. |
 | `Engine.Fork` | `func (e *Engine) Fork() (*Engine, error)` |
 | `Engine.Close` | `func (e *Engine) Close() error` |
 | `Engine.NewContext` | `func (e *Engine) NewContext(init any) (*Context, error)` |
@@ -2975,7 +3036,7 @@ if strig.CodeOf(err) == "INVALID_GRANT" { /* ... */ }
 | `Compile` | `func Compile(text string, file ...string) (map[string]any, error)` |
 | `Format` | `func Format(text string) (string, error)` |
 | `CodeOf` | `func CodeOf(err error) string` |
-| `Decision` | `struct { Effect string; Reason json.RawMessage; Matched []string; Warnings []string }`, with `Allowed() bool` |
+| `Decision` | `struct { Effect string; Reason json.RawMessage; Matched []string; Warnings []string; PolicyHash string; PolicyVersion string }`, with `Allowed() bool` |
 | `Error` | `struct { Code string; Message string; Diagnostics []any }` |
 | `ErrClosed`, `ErrBroken` | `INVALID_ARGUMENT` after `Close`; `INTERNAL` when the module trapped and was discarded. |
 
@@ -2987,7 +3048,7 @@ if strig.CodeOf(err) == "INVALID_GRANT" { /* ... */ }
 <dependency>
   <groupId>io.github.the-hades-organization</groupId>
   <artifactId>strig</artifactId>
-  <version>0.10.0</version>
+  <version>1.0.2</version>
 </dependency>
 ```
 
@@ -3005,19 +3066,19 @@ try (Engine engine = new Engine(spec);
 
 | Item | Signature |
 | --- | --- |
-| `Engine` | `public Engine(Object spec)`, `public Engine fork()`, `public synchronized void close()` |
+| `Engine` | `public Engine(Object spec)`, `public Engine(Object spec, String policyVersion, boolean policyHash)`, `public Engine fork()`, `public synchronized void close()`. The second constructor stamps each decision with your version label and, when `policyHash` is true, the canonical hash of the spec. |
 | `newContext` | `public Context newContext()`, `public Context newContext(Object init)` |
 | `check` | `public boolean check(Context context, Object request)`, and with a trailing `Instant now` |
 | `decide` | `public Decision decide(Context context, Object request)`, and with a trailing `Instant now` |
 | `explain` | `public Map<String, Object> explain(Context context, Object request)`, and with `Instant now` |
 | `checkMany` | `public List<Boolean> checkMany(Context context, Object requests)`, and with `Instant now` |
 | `list` | `public Map<String, Object> list(Context context, Object subject, String permission, String kind, Object options)` |
-| `whoCan` | `public List<Map<String, Object>> whoCan(Context context, String permission)` |
+| `whoCan` | `public List<Map<String, Object>> whoCan(Context context, String permission)`, and with a trailing `Object options` (`{contextualTuples: [...]}`) |
 | `catalog` | `public Map<String, Object> catalog()` |
 | `apply`, `impact`, `reviewImpact`, `propose`, `resolve`, `expire` | `public Map<String, Object> apply(Object input)`, and the same shape for the others |
 | `Context` | `setGrants(Object)`, `addGrant(Object)`, `boolean removeGrant(String id)`, `List<Map<String, Object>> grants()`, `boolean addTuple(Object)`, `boolean removeTuple(Object)`, `setEnv(Object)`, `setNow(Instant)`, `setLimits(Object)`, `close()` |
 | `Strig` | `static Map<String, Object> compile(String text)`, `compile(String text, String file)`, `static String format(String text)` |
-| `Decision` | `record Decision(String effect, JsonNode reason, List<String> matched, List<String> warnings)`, with `boolean allowed()` |
+| `Decision` | `record Decision(String effect, JsonNode reason, List<String> matched, List<String> warnings, String policyHash, String policyVersion)`, with `boolean allowed()`; the last two are `null` unless the engine was built with them |
 | `StrigException` | `String code()`, `List<Object> diagnostics()` |
 
 </ApiWide>
@@ -3026,7 +3087,7 @@ try (Engine engine = new Engine(spec);
 
 ## Wasm ABI
 
-The Go and Java packages call one module, `strig-<version>.wasm`. A host in another language can do the same. The module imports nothing and exports a linear memory and three functions.
+The Go and Java packages call one module, `strig.wasm` (embedded as `strig.wasm.gz` in the Go module and as `/strig.wasm` in the jar). A host in another language can do the same. The module imports nothing and exports a linear memory and three functions.
 
 <ApiWide>
 
@@ -3090,7 +3151,7 @@ A scope is text in a query string: steps from the most specific to the broadest,
 
 Each list is closed: a code is added, never changed or reused. Removing one, or making an existing situation report a different one, is a breaking change. A deprecated code keeps being thrown until the next major version.
 
-**JavaScript, Python, Go, Java and Wasm** raise the same `ErrorCode`. A Rust error variant added later maps to `INTERNAL`, or to the `*_ERROR` code of its family, until it gets a code of its own.
+**JavaScript, Python, Go, Java and Wasm** raise the same `ErrorCode`. A Rust error variant added later maps to `INTERNAL`, or to the `*_ERROR` code of its family, until it gets a code of its own. The JavaScript package also raises `RESOLVER_FAILED` and `UNKNOWN_CATALOG_ENTRY`, from its resolver hooks, which the other bindings do not have.
 
 | Family | Codes |
 | --- | --- |
