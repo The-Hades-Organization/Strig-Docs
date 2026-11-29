@@ -551,7 +551,7 @@ app.get('/doc/:id', authorize({ ...options, permission: 'document.view' }), hand
       { title: 'Example · README.md:604-605', code: `strig-inspect explain --scenario crates/strig-inspect/examples/scenario.json \\
     --subject ben --permission document.view --resource secret`, lang: 'text' },
       { title: 'Example · README.md:609-624, output', code: `DENIED — ben asks document.view on document:secret → project:roadmap → org:acme → global
-reason: grant no-secret (document.view, step 0) chosen by strategy most_specific
+reason: grant no-secret (document.view, step 0) chosen by strategy deny_overrides
 permissions that grant: document.view, project.view
 effective roles: member
 override resource_owner: abstained

@@ -143,7 +143,7 @@ export const bench: PageBench = {
         ],
         foot: (
           <>
-            Strategy: <code>most_specific</code>, the default.
+            Strategy: <code>deny_overrides</code>, the default.
           </>
         ),
       },

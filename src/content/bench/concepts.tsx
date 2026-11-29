@@ -129,6 +129,7 @@ const STRATEGY = `language rules
 
 kinds project, document
 broad org
+strategy most_specific
 
 permission document.edit on project, document
 
@@ -246,7 +247,12 @@ const NO_GRANT = 'No grant on this step.';
 const quiet = (step: string, rank: string) => ({ step, rank, quiet: true, fate: NO_GRANT });
 const MOST_SPECIFIC = (
   <>
-    Strategy: <code>most_specific</code>, the default.
+    Strategy: <code>most_specific</code>, set by the policy.
+  </>
+);
+const DENY_OVERRIDES = (
+  <>
+    Strategy: <code>deny_overrides</code>, the default.
   </>
 );
 const NOTHING_APPLIED = (
@@ -329,7 +335,7 @@ export const bench: PageBench = {
           quiet('org:acme', 'rank 2'),
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('question.strig', 'ana', 'document.view', 'spec', 'apollo'),
       output: {
@@ -341,7 +347,7 @@ export const bench: PageBench = {
     "grant_id": "g-view",
     "permission": "document.view",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-view"
@@ -431,7 +437,7 @@ export const bench: PageBench = {
           quiet('org:acme', 'rank 2'),
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('perms.strig', 'ana', 'document.invoice.export', 'd1', 'apollo'),
       output: {
@@ -443,7 +449,7 @@ export const bench: PageBench = {
     "grant_id": "g-export",
     "permission": "document.export",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-export"
@@ -542,7 +548,7 @@ export const bench: PageBench = {
           },
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('targets.strig', 'dan', 'document.view', 'spec', 'apollo'),
       output: {
@@ -554,7 +560,7 @@ export const bench: PageBench = {
     "grant_id": "g-view",
     "permission": "document.view",
     "rank": 2,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-view"
@@ -670,7 +676,7 @@ export const bench: PageBench = {
     "grant_id": "g-edit",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-edit"
@@ -768,7 +774,7 @@ export const bench: PageBench = {
     "grant_id": "g-legal",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-legal"
@@ -932,7 +938,7 @@ export const bench: PageBench = {
           quiet('org:acme', 'rank 2'),
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('prereq.strig', 'ana', 'document.edit', 'spec', 'apollo'),
       output: {
@@ -944,7 +950,7 @@ export const bench: PageBench = {
     "grant_id": "g-edit-ana",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-edit-ana"
