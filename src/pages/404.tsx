@@ -2,12 +2,23 @@ import { Seal } from '../ds/Seal';
 import { SITE_NAME } from '../lib/site';
 import { Shell } from '../ds/Shell';
 import { LINKS } from '../ds/links';
+import { DocMenu } from '../ds/DocMenu';
+import { DocTabs } from '../ds/DocTabs';
+import { source } from '@/lib/source';
 
 // Waku serves this for any route no page claims, and writes it to 404.html in
 // the static build.
 export default function NotFound() {
+  const tree = source.getPageTree();
   return (
-    <Shell>
+    <Shell
+      pages={<DocMenu tree={tree} />}
+      bar={
+        <div className="doc-bar" data-rows="1">
+          <DocTabs tree={tree} />
+        </div>
+      }
+    >
       <title>{`Page not found · ${SITE_NAME}`}</title>
       <meta name="robots" content="noindex" />
       <div className="home">

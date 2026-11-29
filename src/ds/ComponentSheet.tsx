@@ -146,7 +146,7 @@ export function ComponentSheet({ tree, current }: { tree: Root; current: string 
       </CardLink>
 
       <OnPage title="Concepts" items={SAMPLE_ON_PAGE} />
-      <PageTree tree={tree} current={current} />
+      <PageTree nodes={tree.children} current={current} />
     </div>
   );
 }

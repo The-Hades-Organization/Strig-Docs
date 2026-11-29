@@ -1,12 +1,8 @@
-import type { Node, Root } from 'fumadocs-core/page-tree';
-import { docIcon } from './doc-icons';
-import { Icon } from './icons';
+import type { Node } from 'fumadocs-core/page-tree';
 
 function PageLink({ url, name, current }: { url: string; name: Node['name']; current: string }) {
-  const icon = docIcon(url);
   return (
     <a href={url} aria-current={url === current ? 'page' : undefined}>
-      {icon ? <Icon name={icon} size={16} /> : null}
       {name}
     </a>
   );
@@ -41,12 +37,12 @@ function Entry({ node, current }: { node: Node; current: string }) {
   );
 }
 
-// Every documentation page, as a tree: sections, then their pages indented.
-// Lives in the header's Pages menu.
-export function PageTree({ tree, current }: { tree: Root; current: string }) {
+// The pages of one category, as a tree: loose pages, then folders with their
+// pages indented. Used by the sidebar and by the phone menu.
+export function PageTree({ nodes, current }: { nodes: Node[]; current: string }) {
   return (
     <ul className="page-tree">
-      {tree.children.map((node, index) => (
+      {nodes.map((node, index) => (
         <Entry key={`${node.type}-${index}`} node={node} current={current} />
       ))}
     </ul>

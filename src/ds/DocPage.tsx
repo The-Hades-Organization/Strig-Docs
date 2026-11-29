@@ -6,7 +6,10 @@ import { DocProvider, type CaseMeta } from './DocState';
 import { DocTabs } from './DocTabs';
 import { mdxComponents } from './mdx';
 import { OnPage, type OnPageItem } from './OnPage';
-import { PageTree } from './PageTree';
+import { DocCrumbs } from './DocCrumbs';
+import { DocMenu } from './DocMenu';
+import { DocSidebar } from './DocSidebar';
+import { Pager } from './Pager';
 import { Shell } from './Shell';
 import { SyntaxPanel } from './SyntaxPanel';
 
@@ -27,7 +30,7 @@ type DocPageProps = {
 
 // The layout of every documentation page (direction "the bench"): the header
 // with the Pages menu, a bar with the section tabs and the page contents, then
-// the text on the left and, beside it, the bench (or the syntax panel). A page
+// the category's sidebar, the text and, beside it, the bench (or the syntax panel). A page
 // with neither is one reading column, centred, with no room kept for a bench.
 export function DocPage({ tree, url, title, description, toc, Body, bench, withSyntaxPanel }: DocPageProps) {
   const headings: OnPageItem[] = toc
@@ -54,7 +57,7 @@ export function DocPage({ tree, url, title, description, toc, Body, bench, withS
     <DocProvider spy={spy} cases={cases}>
       <Shell
         ownMain
-        pages={<PageTree tree={tree} current={url} />}
+        pages={<DocMenu tree={tree} current={url} />}
         bar={
           <div className="doc-bar" data-rows={items.length > 0 ? '2' : '1'}>
             <DocTabs tree={tree} current={url} />
@@ -62,15 +65,20 @@ export function DocPage({ tree, url, title, description, toc, Body, bench, withS
           </div>
         }
       >
-        <div className="doc-body" data-aside={aside ? '' : undefined}>
+        <div className="doc-frame">
+          <DocSidebar tree={tree} current={url} />
+          <div className="doc-body" data-aside={aside ? '' : undefined}>
           <main id="content" className="doc-main">
             <article className="prose doc-article">
+              <DocCrumbs tree={tree} current={url} />
               <h1>{title}</h1>
               {description ? <p className="prose-lead">{description}</p> : null}
               <Body components={mdxComponents} />
             </article>
+            <Pager tree={tree} current={url} />
           </main>
           {aside}
+          </div>
         </div>
       </Shell>
     </DocProvider>

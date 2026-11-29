@@ -2,6 +2,7 @@ import { unstable_notFound } from 'waku/router/server';
 import { benchFor } from '../../content/bench/registry';
 import { DocPage } from '../../ds/DocPage';
 import { Seo } from '../../ds/Seo';
+import { assertCategorized } from '@/lib/categories';
 import { source } from '@/lib/source';
 
 export default async function DocRoute({ slugs }: { slugs: string[] }) {
@@ -28,8 +29,10 @@ export default async function DocRoute({ slugs }: { slugs: string[] }) {
   );
 }
 
-export const getConfig = async () =>
-  ({
+export const getConfig = async () => {
+  assertCategorized(source.getPages().map((page) => page.url));
+  return {
     render: 'static',
     staticPaths: source.generateParams().map((p) => p.slug ?? []),
-  }) as const;
+  } as const;
+};

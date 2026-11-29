@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 
-// The Pages control in the header and the page tree it opens under the header.
+// The Menu control (phones and tablets) in the header and the page tree it opens under the header.
 // A native disclosure (details), so it opens without scripts; with scripts,
 // Escape or a click outside closes it and Escape returns focus to the control.
 export function PageMenu({ children }: { children: ReactNode }) {
@@ -40,11 +40,11 @@ export function PageMenu({ children }: { children: ReactNode }) {
 
   return (
     <details ref={root} className="menu" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary ref={button} className="menu-button" aria-label="Pages">
+      <summary ref={button} className="menu-button" aria-label="Menu">
         <Icon name="menu" size={18} />
-        <span className="menu-button-label">Pages</span>
+        <span className="menu-button-label">Menu</span>
       </summary>
-      <nav className="page-menu" aria-label="Pages">
+      <nav className="page-menu" aria-label="Docs menu">
         <div className="page-menu-in">{children}</div>
       </nav>
     </details>

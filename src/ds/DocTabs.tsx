@@ -1,48 +1,23 @@
-import type { Node, Root } from 'fumadocs-core/page-tree';
-import { docIcon } from './doc-icons';
+import type { Root } from 'fumadocs-core/page-tree';
+import { CATEGORIES, categoryHome, categoryOf } from '../lib/categories';
 import { Icon } from './icons';
 
-type Section = { name: string; url: string; current: boolean };
-
-function sections(tree: Root, current: string): Section[] {
-  const out: Section[] = [];
-  for (const node of tree.children) {
-    if (node.type === 'page') {
-      out.push({ name: String(node.name), url: node.url, current: node.url === current });
-    } else if (node.type === 'folder' && node.index) {
-      out.push({
-        name: String(node.name),
-        url: node.index.url,
-        current: current === node.index.url || holds(node.children, current),
-      });
-    }
-  }
-  return out;
-}
-
-function holds(nodes: Node[], url: string): boolean {
-  return nodes.some((node) =>
-    node.type === 'page' ? node.url === url : node.type === 'folder' ? holds(node.children, url) : false,
-  );
-}
-
-// The top-level sections as a row of tabs, each with its icon. The row
-// scrolls on its own when it outgrows the width.
-export function DocTabs({ tree, current }: { tree: Root; current: string }) {
+// The categories as a row of tabs, each with its icon, in the bar under the
+// header. The row scrolls on its own when it outgrows the width. `current` is
+// the page URL; a page in no category (the 404) leaves every tab unmarked.
+export function DocTabs({ tree, current }: { tree: Root; current?: string }) {
+  const active = current ? categoryOf(current) : undefined;
   return (
-    <nav className="doc-tabs" aria-label="Sections">
+    <nav className="doc-tabs" aria-label="Categories">
       <ul>
-        {sections(tree, current).map((section) => {
-          const icon = docIcon(section.url);
-          return (
-            <li key={section.url}>
-              <a href={section.url} aria-current={section.current ? 'page' : undefined}>
-                {icon ? <Icon name={icon} size={16} /> : null}
-                {section.name}
-              </a>
-            </li>
-          );
-        })}
+        {CATEGORIES.map((category) => (
+          <li key={category.id}>
+            <a href={categoryHome(tree, category)} aria-current={category === active ? 'page' : undefined}>
+              <Icon name={category.icon} size={16} />
+              {category.title}
+            </a>
+          </li>
+        ))}
       </ul>
     </nav>
   );

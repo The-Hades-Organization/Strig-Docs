@@ -10,7 +10,7 @@ export function Shell({
   ownMain,
   children,
 }: {
-  // The page tree, shown by the header's Pages menu.
+  // The categories and their pages, shown by the header's Menu below 64rem.
   pages?: ReactNode;
   // Pinned under the header, such as the section tabs and page contents.
   bar?: ReactNode;
