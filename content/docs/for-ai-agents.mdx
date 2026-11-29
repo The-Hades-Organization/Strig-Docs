@@ -170,10 +170,12 @@ try (Engine engine = new Engine(spec); Context ctx = engine.newContext(Map.of("g
 - Wrong names in the JSON spec. Spec, grants, subjects and results use camelCase fields in every language (`targetKinds`, `validFrom`, `grantId`).
 - Expecting callbacks outside Rust, JavaScript and Python. Custom conditions, overrides and invariants written in Go or Java are not supported yet, and a spec that needs one fails closed.
 - Matching on error messages. Every binding reports the same `errorCode` (`INVALID_INPUT`, `UNKNOWN_SUBJECT`, and so on); match on the code.
+- Assuming a rule change needs a recompile or a deploy. Grants, conditions, roles and the policy text are data that you change at runtime; only a condition function of your own is code. See [Change policies at runtime](/docs/operations/runtime-policy-changes).
 - Changing grants by hand when rules apply. Use `Governance` in Rust or `engine.apply` in the other languages: it applies the change only if every invariant passes and audits the outcome.
 
 ## Where to read more
 
 - [Getting started](/docs/getting-started), [Concepts](/docs/concepts) and [JavaScript](/docs/javascript).
+- [Change policies at runtime](/docs/operations/runtime-policy-changes): what is data, what is code, and how a change reaches running instances.
 - [Reference](/docs/reference) for the Rust API, and [docs.rs](https://docs.rs/strig).
 - [Security](/docs/security) for reporting a vulnerability.
