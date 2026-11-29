@@ -7,7 +7,7 @@ description: Keep a change to the grants as a pending request until another acto
 
 A change the policy marks as needing approval does not apply on the spot. It waits as a **pending request**, and another actor approves or refuses it. The policy is per kind of change and names who approves.
 
-The kinds are `add`, `remove`, `assign_role` and `revoke_role`. A kind with no rule applies at once, as it always did, so a governance nobody wraps in `Approvals` applies every change at once.
+The kinds are `add`, `remove`, `assign_role` and `revoke_role`. A kind with no rule applies at once, so a governance that nobody wraps in `Approvals` applies every change at once.
 
 ## How a request lives
 
@@ -67,21 +67,29 @@ What a call answers:
 ```js title="JavaScript"
 import { openJsonStore } from '@the-hades-organization/strig/store';
 
-const store = await openJsonStore({ path: './strig.json', createIfMissing: true });
-const flow = new Approvals(engine, store.pendingStore, { approval, invariants });
+const store = await openJsonStore({
+  path: './strig.json',
+  createIfMissing: true,
+});
+const flow = new Approvals(engine, store.pendingStore, {
+  approval,
+  invariants,
+});
 
 await flow.propose(ana, { add: grant }, store.grants(), { id: 'req-1' });
 await store.approvePending(flow, 'req-1', caio);
 ```
 
-A file without a `pending` list reads as before, and the store version stays 1. If several processes or versions share one store file, upgrade all of them before the first request is proposed.
+A file without a `pending` list still reads, and the store version stays 1. If several processes or versions share one store file, upgrade all of them before the first request is proposed.
 
 ### Role changes
 
 A request keeps the actor and the target of a role change as they were when it was proposed. To judge the change against the roles they hold now, pass them as `subjects` to `approve` or `reject`. The answer then carries `roleDelta`, the role given or taken, to apply over the roles you store. Without `subjects`, an approval of a role change is refused with the violation `current_subject`. A change to grants does not need them.
 
 ```js title="JavaScript"
-const done = await flow.approve('req-3', caio, grants, { subjects: [ana, bruno] });
+const done = await flow.approve('req-3', caio, grants, {
+  subjects: [ana, bruno],
+});
 // done.roleDelta: { subjectKind, subjectId, role, assigned }
 ```
 
@@ -95,12 +103,21 @@ let store = MemoryPendingStore::new();
 let flow = Approvals::new(&governance, &policy, &store);
 let review = Review::new(&engine, &current, now, &request_meta);
 
-// Ana proposes; the invariants judge it and, if they accept, it is kept (expires in an hour).
-let Proposed::Pending(request) = flow.propose(&review, &ana, &Mutation::Add(grant), "req-1", Some(now + 3_600_000))? else {
+// Ana proposes; the invariants judge it and, if they accept, it is
+// kept. The request expires in an hour.
+let Proposed::Pending(request) = flow.propose(
+    &review,
+    &ana,
+    &Mutation::Add(grant),
+    "req-1",
+    Some(now + 3_600_000),
+)?
+else {
     unreachable!("the policy covers Add");
 };
 
-// Caio approves: he needs `org.approve`, he is not Ana, and the invariants run again over `current`.
+// Caio approves: he needs `org.approve`, he is not Ana, and the
+// invariants run again over `current`.
 let approved = flow.approve(&review, &caio, &request.id)?;
 // persist `approved.grants`
 ```
@@ -118,7 +135,7 @@ if let Some(delta) = &approved.role_delta {
 }
 ```
 
-The crate keeps no clock and no database: pass the instant, and serialise approvals of one request when several processes share a store. Requests live behind the `PendingStore` trait, with `MemoryPendingStore` in memory.
+The crate keeps no clock and no database: pass the instant, and serialize approvals of one request when several processes share a store. Requests live behind the `PendingStore` trait, with `MemoryPendingStore` in memory.
 
 ## What the approver sees
 
@@ -137,7 +154,7 @@ const review = await flow.reviewImpact('req-1', grants);
 
 `proposed` is what the change would do when Ana proposed it. `current` is what it would do over the grants today. `changed: true` means the grants moved in between, so the approver is judging something different from what was asked. Nothing is recorded by the call. `approve` recomputes the impact the same way and returns the one from the proposal as `proposedImpact`.
 
-In Rust, `Approvals::with_impact` and `Approvals::review_impact` do the same, and `Approved::proposed_impact` carries the proposed one. Stores keep the request whole, so the Postgres store and the JSON store need no migration, and a request from before reads as without impact.
+In Rust, `Approvals::with_impact` and `Approvals::review_impact` do the same, and `Approved::proposed_impact` carries the proposed one. Stores keep the request whole, so the Postgres store and the JSON store need no migration, and a request stored without impact still reads.
 
 ## Distinct roles
 

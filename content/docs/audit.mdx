@@ -204,7 +204,7 @@ verifyTimestamp({ response: base64Der, head, roots: caPem });
 // { ok: false, code: 'UNTRUSTED_CHAIN', message }
 ```
 
-The check fails closed: with no root every response is refused, and the status, the imprint, the signature, the certificate chain and the `id-kp-timeStamping` usage must all hold. The DER must be strict, the signer certificate must be the one the token names, issuers must allow `keyCertSign` and respect `pathLenConstraint`, and a certificate with an unknown critical extension, or with `nameConstraints` in the chain, is refused. Revocation (CRL, OCSP) is not consulted. In Rust the request is `strig::timestamp::TimestampRequest::for_chain_head(head, nonce)` and the check is `verify_response` (feature `timestamp`); the core does no network IO, so you POST the request yourself.
+The check fails closed: with no root every response is refused, and the status, the imprint, the signature, the certificate chain and the `id-kp-timeStamping` usage must all hold. The DER must be strict, the signer certificate must be the one the token names, issuers must allow `keyCertSign` and respect `pathLenConstraint`, and a certificate with an unknown critical extension, or with `nameConstraints` in the chain, is refused. Revocation (CRL, OCSP) is not consulted. In Rust, `TimestampRequest::for_chain_head(head, nonce)` from `strig::timestamp` builds the request and `verify_response` checks the answer (feature `timestamp`); the core does no network IO, so you POST the request yourself.
 
 ## Report on a trail
 

@@ -101,10 +101,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let engine = policy.engine_spec().build()?;
     let context = Context::new(&policy.grants);
 
-    let ana = policy.subjects.iter().find(|s| s.id.as_deref() == Some("ana")).expect("ana");
-    let document = Resource::new("document", "spec").within("project", "apollo").within("org", "acme");
+    let ana = policy
+        .subjects
+        .iter()
+        .find(|s| s.id.as_deref() == Some("ana"))
+        .expect("ana");
+    let document = Resource::new("document", "spec")
+        .within("project", "apollo")
+        .within("org", "acme");
 
-    let decision = engine.decide(&context, &Request::new(ana, &permission, &document));
+    let request = Request::new(ana, &permission, &document);
+    let decision = engine.decide(&context, &request);
     println!("{}", serde_json::to_string_pretty(&decision)?);
     Ok(())
 }
@@ -138,7 +145,8 @@ import { readFileSync } from 'node:fs';
 import { load } from '@the-hades-organization/strig';
 
 const { compile, Engine, Context } = await load();
-const policy = compile(readFileSync('policy.strig', 'utf8'), { file: 'policy.strig' });
+const source = readFileSync('policy.strig', 'utf8');
+const policy = compile(source, { file: 'policy.strig' });
 const { catalog, roles, strategy } = policy;
 const engine = new Engine({ catalog, roles, strategy });
 const context = new Context({ grants: policy.grants });
@@ -152,7 +160,8 @@ const resource = {
   ],
 };
 
-const decision = engine.decide(context, { subject, permission: process.argv[2], resource });
+const request = { subject, permission: process.argv[2], resource };
+const decision = engine.decide(context, request);
 console.log(JSON.stringify(decision, null, 2));
 ```
 
@@ -291,7 +300,7 @@ A condition the engine cannot evaluate never opens access. The `allow` is droppe
   The wording of a warning can change between releases. Branch on `reason.kind`, not on the warning text.
 </Callout>
 
-Rust and Node print the same for these two.
+Rust and Node give the same answers to both.
 
 ## Next steps
 

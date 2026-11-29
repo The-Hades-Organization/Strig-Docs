@@ -24,17 +24,19 @@ Publishing to Maven Central is not enabled yet (it needs the project's account a
 ```java title="Java"
 import io.github.thehadesorganization.strig.*;
 
-try (Engine engine = new Engine(spec);                 // spec: a Map, a record or a JsonNode
+// spec: a Map, a record or a JsonNode
+try (Engine engine = new Engine(spec);
      Context ctx = engine.newContext(Map.of("grants", grants))) {
   ctx.addGrant(grant);
-  boolean allowed = engine.check(ctx, request);        // an exception is never an allow
+  boolean allowed = engine.check(ctx, request); // an exception is never an allow
   Decision decision = engine.decide(ctx, request, Instant.now());
   Map<String, Object> explanation = engine.explain(ctx, request);
   List<Boolean> many = engine.checkMany(ctx, List.of(request, other));
 } catch (StrigException e) {
-  e.code();                                            // INVALID_INPUT, UNKNOWN_SUBJECT, DSL_PARSE, ...
+  e.code(); // INVALID_INPUT, UNKNOWN_SUBJECT, DSL_PARSE, ...
 }
-Map<String, Object> policy = Strig.compile(text);      // the policy language, no engine needed
+// The policy language, no engine needed.
+Map<String, Object> policy = Strig.compile(text);
 ```
 
 ```kotlin title="Kotlin"

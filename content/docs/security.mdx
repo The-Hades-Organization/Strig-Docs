@@ -34,7 +34,7 @@ A security fix ships as a patch of the latest minor and of the last minor of the
 ## What is not in scope
 
 - Policies that are too permissive because of how the grants were written, and a catalog designed with a gap.
-- The behaviour of your own callbacks, sinks and stores (`call` conditions, JS overrides, an `AuditSink`), except when the engine mishandles what they return or throw.
+- The behavior of your own callbacks, sinks and stores (`call` conditions, JS overrides, an `AuditSink`), except when the engine mishandles what they return or throw.
 - Findings that need a malicious host process or access to the machine the engine runs on.
 - Vulnerabilities in a dependency with no way to reach them through Strig. Report these upstream.
 - The [inspector](/docs/tools/inspector) window and the playground, which are tools with no authority of their own.

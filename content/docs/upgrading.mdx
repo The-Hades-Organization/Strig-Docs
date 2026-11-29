@@ -53,7 +53,7 @@ Experimental does not mean looser decisions: error codes, JSON and decisions sta
 
 ## What is public API
 
-The rows below say what each surface covers. A surface marked experimental above is covered in that sense only after it graduates.
+A surface marked experimental above is covered by the rows below only after it graduates.
 
 | Surface | What is covered |
 | --- | --- |
@@ -72,7 +72,7 @@ The rows below say what each surface covers. A surface marked experimental above
 
 Not public, and free to change in any release: items marked `#[doc(hidden)]`, anything under an `internal` or `__private` name, the layout of the built `dist/` and `wasm/` folders (use the exports map), the wording of error messages and hints (match on `code`, never on the text), the text of `explain` traces, the playground, the `strig-inspect` window and benchmark numbers.
 
-Three crates are not library API and none is checked by `cargo semver-checks`. `strig-node` and `strig-inspect` are not published: the npm package is the surface of the first, and the second is an application. `strig-lsp` ships inside the editor extension and speaks the Language Server Protocol. `strig-cli` is covered by its subcommands, flags and exit codes, as an experimental surface.
+Four crates are not library API and none is checked by `cargo semver-checks`. `strig-node` and `strig-inspect` are not published: the npm package is the surface of the first, and the second is an application. `strig-lsp` ships inside the editor extension and speaks the Language Server Protocol. `strig-cli` is covered by its subcommands, flags and exit codes, as an experimental surface.
 
 ## What counts as a breaking change
 
@@ -129,7 +129,7 @@ The npm package has a native module for `linux-x64` and `linux-arm64` (glibc), `
 
 1. **Warn in a minor.** The release notes list the feature under **Deprecated**, with the replacement and the version where it goes.
 2. **Remove only in the next major.** A deprecated item stays through the rest of the major line.
-3. **Keep it working.** A deprecated item keeps its behaviour. The only change allowed is the warning.
+3. **Keep it working.** A deprecated item keeps its behavior. The only change allowed is the warning.
 4. **Security is the exception.** When keeping something works against safety, it can be removed or made to fail closed in a minor or a patch. The advisory and the changelog say so.
 
 How the warning reaches you:
@@ -411,7 +411,7 @@ Nothing breaks. Every change is additive and the defaults behave as in 0.7. Upgr
 
 ### New, no action: AuthZEN in `strig-server`
 
-`DecisionServer::with_authzen(AuthzenConfig)` adds `/access/v1/*` and `/.well-known/authzen-configuration` next to `/v1`. Without that call the server has no such route and `/v1` is unchanged.
+`DecisionServer::with_authzen` takes an `AuthzenConfig` and adds `/access/v1/*` and `/.well-known/authzen-configuration` next to `/v1`. Without that call the server has no such route and `/v1` is unchanged.
 
 ### New, no action: `checkMany` and `explainMany`
 
@@ -419,7 +419,7 @@ Nothing breaks. Every change is additive and the defaults behave as in 0.7. Upgr
 
 ## 0.7.0
 
-Most of 0.7.0 is additive. The Rust items below break code that matches or builds the changed types exhaustively; the npm and policy items change behaviour you may depend on.
+Most of 0.7.0 is additive. The Rust items below break code that matches or builds the changed types exhaustively; the npm and policy items change behavior you may depend on.
 
 ### Rust: `ChainError` has two new variants
 
@@ -520,7 +520,7 @@ match record.action {
 | `*.themis` policy files | `*.strig` |
 | `THEMIS_*` environment variables | `STRIG_*` |
 
-**Step.** Rename the dependencies in `Cargo.toml` and `package.json`, the `use` paths, the policy file extension and the environment variables. Behaviour is the same.
+**Step.** Rename the dependencies in `Cargo.toml` and `package.json`, the `use` paths, the policy file extension and the environment variables. Behavior is the same.
 
 ## 0.5.0: `needs` becomes `depends_on`
 

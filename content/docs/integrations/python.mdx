@@ -19,17 +19,21 @@ pip install strig-auth
 import strig
 from strig import dsl
 
-spec = dsl.load_project_dir("policies")          # or a plain dict: the EngineSpec JSON
+# Or a plain dict: the EngineSpec JSON.
+spec = dsl.load_project_dir("policies")
 engine = strig.Engine(spec)
 
-ctx = strig.Context(grants, tuples=[...], env={"dept": "eng"}, now=1_700_000_000_000)
+ctx = strig.Context(
+    grants, tuples=[...], env={"dept": "eng"}, now=1_700_000_000_000
+)
 ctx.add_grant(grant); ctx.remove_grant("g1"); ctx.set_now(None)
 
 request = {"subject": {"kind": "user", "id": "ana"}, "permission": "project.edit",
            "resource": strig.scope_from_string("project:p1/org:o1")}
-engine.check(ctx, request)                        # bool
-engine.decide(ctx, request)                       # {"effect": "allow", "matched": [...], "reason": {...}}
-engine.explain(ctx, request)                      # the trace
+engine.check(ctx, request)  # bool
+# {"effect": "allow", "matched": [...], "reason": {...}}
+engine.decide(ctx, request)
+engine.explain(ctx, request)  # the trace
 engine.check_many(ctx, [request, other], now=1_700_000_000_000)
 engine.list(ctx, subject, "project.view", "project")
 engine.who_can(ctx, "project.view")

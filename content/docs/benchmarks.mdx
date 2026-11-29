@@ -3,7 +3,7 @@ title: Benchmarks
 description: Numbers for the engine in Rust and through the JavaScript binding, with the machine, the versions and the commands to reproduce them.
 ---
 
-These numbers are a reference for the order of magnitude and for catching regressions, not a promise. Run them on your hardware before you size anything.
+These numbers give an order of magnitude and a baseline for regressions. Run them on your hardware before you size anything.
 
 ## Machine and versions
 
@@ -120,7 +120,7 @@ A single `decide` stays above 2 µs on Node native. A `check` costs at least 0.7
 
 The memory figures are the growth of the resident set of the process, so they include the allocator's overhead and are good to about 10%.
 
-A notice that names a grant or a tuple reads that one row and updates the snapshot in place. Reloading everything took 328 ms at 10^5 rows and 3,397 ms at 10^6, so a change is about 1,900 times faster at 10^5 (one grant) and about 16,000 times faster at 10^6. The cost of a grant change no longer grows with the table. A tuple change copies one of 1,024 shards, so it grows with the number of tuples. The full reload remains for a receiver that lagged behind the hub, a `Resync`, and a notice that does not say which row changed.
+A notice that names a grant or a tuple reads that one row and updates the snapshot in place. Reloading everything took 328 ms at 10^5 rows and 3,397 ms at 10^6, so a change is about 1,900 times faster at 10^5 (one grant) and about 16,000 times faster at 10^6. The cost of a grant change does not grow with the table. A tuple change copies one of 1,024 shards, so it grows with the number of tuples. The full reload remains for a receiver that lagged behind the hub, a `Resync`, and a notice that does not say which row changed.
 
 For sizing:
 

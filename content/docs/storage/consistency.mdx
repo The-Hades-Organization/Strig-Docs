@@ -60,7 +60,7 @@ let provider = EngineProvider::new(engine, loader)
 // provider.evaluate_revised(&subject, &scope, Some(&revision)) reloads, or waits for the Change, up to the timeout
 ```
 
-An instance that is behind reloads, or waits for the `Change`, until the timeout. If it still has not reached the revision, it **denies with its own reason** and never decides from older state:
+An instance that is behind reloads, or waits for the `Change`, until the timeout. If it still has not reached the revision, it denies with its own reason and never decides from older state:
 
 | Reason | Meaning |
 | --- | --- |

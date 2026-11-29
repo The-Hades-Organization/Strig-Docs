@@ -10,12 +10,27 @@ Whoever creates a payment does not approve it, and nobody is both `maker` and `c
 ```rust title="Rust"
 let catalog = Catalog::builder()
     .target_kinds(["org", "payment"])
-    .permission(PermissionDef::new("payment.create").targets(["payment"]))
-    .permission(PermissionDef::new("payment.approve").targets(["payment"]))
+    .permission(
+        PermissionDef::new("payment.create").targets(["payment"]),
+    )
+    .permission(
+        PermissionDef::new("payment.approve").targets(["payment"]),
+    )
     // static: nobody holds both roles inside the same org
-    .mutually_exclusive(MutualExclusion::new("payment_duties", ExclusiveKind::Roles, ["maker", "checker"]).per_anchor("org"))
+    .mutually_exclusive(
+        MutualExclusion::new(
+            "payment_duties",
+            ExclusiveKind::Roles,
+            ["maker", "checker"],
+        )
+        .per_anchor("org"),
+    )
     // dynamic: whoever created a payment does not approve it
-    .conflicting_actions(ActionConflict::new("four_eyes", ["payment.create"], ["payment.approve"]))
+    .conflicting_actions(ActionConflict::new(
+        "four_eyes",
+        ["payment.create"],
+        ["payment.approve"],
+    ))
     .build()?;
 let governance = Governance::new().with(SeparationOfDuties::new());
 ```
@@ -72,9 +87,21 @@ Some rules belong to one permission, so they sit on its `PermissionDef`:
 let catalog = Catalog::builder()
     .target_kind("project")
     .permission(PermissionDef::new("project.view").targets(["project"]))
-    .permission(PermissionDef::new("project.edit").targets(["project"]).depends_on(["project.view"]))
-    .permission(PermissionDef::new("project.share").targets(["project"]).non_delegable())
-    .permission(PermissionDef::new("project.purge").targets(["project"]).override_only())
+    .permission(
+        PermissionDef::new("project.edit")
+            .targets(["project"])
+            .depends_on(["project.view"]),
+    )
+    .permission(
+        PermissionDef::new("project.share")
+            .targets(["project"])
+            .non_delegable(),
+    )
+    .permission(
+        PermissionDef::new("project.purge")
+            .targets(["project"])
+            .override_only(),
+    )
     .build()?;
 let engine = Engine::builder(catalog).build()?;
 
@@ -84,13 +111,27 @@ let governance = Governance::new()
     .with(NoEscalation::new());
 
 // `lead` holds `project.edit` only, so handing out `project.view` is an escalation.
-let current = vec![Grant::allow("l", SubjectMatcher::user("lead"), "project.edit", TargetSelector::kind("project"))];
-let handout = Mutation::Add(Grant::allow("a", SubjectMatcher::user("ana"), "project.view", TargetSelector::kind("project")));
-let refused = governance.apply(&engine, &Subject::user("lead"), &current, &handout, None).unwrap_err();
+let projects = TargetSelector::kind("project");
+let current = vec![Grant::allow(
+    "l",
+    SubjectMatcher::user("lead"),
+    "project.edit",
+    projects.clone(),
+)];
+let handout = Mutation::Add(Grant::allow(
+    "a",
+    SubjectMatcher::user("ana"),
+    "project.view",
+    projects,
+));
+let lead = Subject::user("lead");
+let refused = governance
+    .apply(&engine, &lead, &current, &handout, None)
+    .unwrap_err();
 assert_eq!(refused[0].invariant, "no_escalation");
 ```
 
 Two more tools:
 
-- **Lockout reserve.** `NoLockout::with_reserve` names who should take over a critical permission. When a change would leave it with no holder, the `Violation` carries a `Suggestion` with the role assignment that fixes it. Nothing is applied; the suggestion is also written to the audit record.
-- **Role templates.** `RoleTemplate::materialize` turns a template into ordinary grants. The template id and version go into the change metadata; the grants keep no link to the template.
+- Lockout reserve: `NoLockout::with_reserve` names who should take over a critical permission. When a change would leave it with no holder, the `Violation` carries a `Suggestion` with the role assignment that fixes it. Nothing is applied; the suggestion is also written to the audit record.
+- Role templates: `RoleTemplate::materialize` turns a template into ordinary grants. The template id and version go into the change metadata; the grants keep no link to the template.

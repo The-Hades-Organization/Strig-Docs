@@ -3,7 +3,7 @@ title: For AI agents
 description: What Strig is, when to use it, how to install it, a minimal example per language, the questions the engine answers and the usual mistakes. Written for coding assistants and the people who use them.
 ---
 
-This page describes Strig in the terms a coding assistant needs to write correct code against it. Every docs page is also available as markdown, and the repository has an [AGENTS.md](https://github.com/The-Hades-Organization/Strig/blob/main/AGENTS.md) with the same guide plus the commands to build and test the repository.
+This page gives a coding assistant what it needs to write correct code against Strig. Every docs page is also available as markdown, and the repository has an [AGENTS.md](https://github.com/The-Hades-Organization/Strig/blob/main/AGENTS.md) with the same guide plus the commands to build and test the repository.
 
 ## Machine-readable docs
 
@@ -167,7 +167,7 @@ try (Engine engine = new Engine(spec); Context ctx = engine.newContext(Map.of("g
 - Treating the library as authentication. The subject you pass is trusted as given.
 - Checking only in the interface. `PermissionClient` in the browser decides from capabilities the server sent, to shape the interface; the server still decides on every operation.
 - Forgetting the time. A grant with a validity window fails closed when the engine has no instant: pass `now` (milliseconds, UTC) or set it on the context.
-- Wrong names in the JSON spec. Spec, grants, subjects and results use camelCase fields in every language (`targetKinds`, `validFrom`, `grantId`).
+- Wrong names in the JSON spec. Spec, grants, subjects and results use camelCase fields in every binding (`targetKinds`, `validFrom`, `grantId`); the Rust types serialize with snake_case, such as `grant_id`.
 - Expecting callbacks outside Rust, JavaScript and Python. Custom conditions, overrides and invariants written in Go or Java are not supported yet, and a spec that needs one fails closed.
 - Matching on error messages. Every binding reports the same `errorCode` (`INVALID_INPUT`, `UNKNOWN_SUBJECT`, and so on); match on the code.
 - Assuming a rule change needs a recompile or a deploy. Grants, conditions, roles and the policy text are data that you change at runtime; only a condition function of your own is code. See [Change policies at runtime](/docs/operations/runtime-policy-changes).

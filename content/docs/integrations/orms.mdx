@@ -10,11 +10,13 @@ description: Turn "what can this subject reach" into the where of your ORM, fail
 ```ts title="TypeScript"
 import { toWhere } from '@the-hades-organization/strig/prisma';
 
-const result = engine.list(ctx, subject, 'document.view', 'document', { layout: ['document', 'project', 'org'] });
+const layout = { layout: ['document', 'project', 'org'] };
+const result = engine.list(ctx, subject, 'document.view', 'document', layout);
 const { where, settled, residual } = toWhere(result, {
   kind: 'document',
   id: 'id',
-  paths: { project: 'projectId', org: 'project.orgId' }, // a dotted path crosses a to-one relation
+  // A dotted path crosses a to-one relation.
+  paths: { project: 'projectId', org: 'project.orgId' },
   attrs: { owner: 'ownerId' },
   optionalRelations: ['project'], // Prisma only: relations that may be absent
 });
@@ -29,11 +31,20 @@ Drizzle and Kysely are optional peers. Kysely is never imported: its builder arr
 
 ```ts title="TypeScript"
 import { toWhere } from '@the-hades-organization/strig/drizzle';
-const { where } = toWhere(result, { kind: 'document', id: documents.id, paths: { project: documents.projectId, org: documents.orgId } });
+const { where } = toWhere(result, {
+  kind: 'document',
+  id: documents.id,
+  paths: { project: documents.projectId, org: documents.orgId },
+});
 const rows = await db.select().from(documents).where(where);
 
-import { toWhere as toKyselyWhere } from '@the-hades-organization/strig/kysely'; // columns as strings
-const { where: kyselyWhere } = toKyselyWhere(result, { kind: 'document', id: 'id', paths: { project: 'project_id', org: 'org_id' } });
+// Kysely takes columns as strings.
+import { toWhere as toKyselyWhere } from '@the-hades-organization/strig/kysely';
+const { where: kyselyWhere } = toKyselyWhere(result, {
+  kind: 'document',
+  id: 'id',
+  paths: { project: 'project_id', org: 'org_id' },
+});
 const rows2 = await db.selectFrom('document').selectAll().where(kyselyWhere).execute();
 ```
 

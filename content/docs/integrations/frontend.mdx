@@ -11,10 +11,20 @@ It supports React 18 and 19 and Angular 17+ (standalone, signals). Both take the
 
 ```tsx title="React"
 import { PermissionClient } from '@the-hades-organization/strig/client';
-import { StrigProvider, useCan, Can, useStrigStatus } from '@the-hades-organization/strig/react';
+import {
+  StrigProvider,
+  useCan,
+  Can,
+  useStrigStatus,
+} from '@the-hades-organization/strig/react';
 import type { PermissionId } from './permissions.generated';
 
-const client = new PermissionClient<PermissionId>({ url: '/strig/stream', scopes: [project], strig, engine });
+const client = new PermissionClient<PermissionId>({
+  url: '/strig/stream',
+  scopes: [project],
+  strig,
+  engine,
+});
 
 <StrigProvider client={client}>
   <Can<PermissionId> permission="document.edit" resource={doc} fallback={<ReadOnly />}>
@@ -22,7 +32,8 @@ const client = new PermissionClient<PermissionId>({ url: '/strig/stream', scopes
   </Can>
 </StrigProvider>;
 
-const canEdit = useCan<PermissionId>('document.edit', doc); // re-renders when capabilities arrive
+// Re-renders when capabilities arrive.
+const canEdit = useCan<PermissionId>('document.edit', doc);
 const { connected, resyncing, error } = useStrigStatus();
 ```
 
@@ -36,12 +47,20 @@ import { provideStrig } from '@the-hades-organization/strig/angular';
 providers: [provideStrig(client)]; // { connect: false } to open the stream yourself
 
 // component
-import { StrigCanDirective, StrigService, strigCanActivate } from '@the-hades-organization/strig/angular';
+import {
+  StrigCanDirective,
+  StrigService,
+  strigCanActivate,
+} from '@the-hades-organization/strig/angular';
 // template: <button *strigCan="'document.edit'; resource: doc; else readOnly">Edit</button>
-canEdit = inject(StrigService<PermissionId>).can('document.edit', this.doc); // Signal<boolean>; arguments may be signals
+// Signal<boolean>; the arguments may be signals.
+canEdit = inject(StrigService<PermissionId>).can('document.edit', this.doc);
 
 // routes
-{ path: 'doc/:id', canActivate: [strigCanActivate<PermissionId>('document.view', (route) => resourceOf(route))] }
+{
+  path: 'doc/:id',
+  canActivate: [strigCanActivate<PermissionId>('document.view', (route) => resourceOf(route))],
+}
 ```
 
 The route guard waits for the first capabilities (`waitMs`, default 5000 ms), so a deep link is not refused while the stream opens. It then decides locally. A timeout or a deny returns `false`, or whatever `onDeny` returns; `onDeny` runs in the injection context, so it can return a `UrlTree`.
@@ -63,12 +82,15 @@ npx strig-types catalog.json -o src/permissions.generated.ts
 ```
 
 ```ts title="TypeScript"
-import { generateTypes } from '@the-hades-organization/strig/types'; // same thing, as a function
+// The same thing, as a function.
+import { generateTypes } from '@the-hades-organization/strig/types';
 import type { PermissionId } from './permissions.generated';
 
-const engine = new strig.Engine<PermissionId>(spec); // strict: check, explain, list, whoCan... take only the ids
+// Strict: check, explain, list, whoCan... take only the ids.
+const engine = new strig.Engine<PermissionId>(spec);
 const client = new PermissionClient<PermissionId>(/* ... */);
-client.can('users:read', resource); // only ids of the union compile; narrow a plain string with isPermissionId first
+// Only ids of the union compile; narrow a plain string with isPermissionId first.
+client.can('users:read', resource);
 ```
 
 Without the type parameter, any string is accepted.

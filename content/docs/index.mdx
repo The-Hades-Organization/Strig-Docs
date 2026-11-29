@@ -53,11 +53,16 @@ The same grants carry all three access-control models.
   <Tab label="Rust">
 
 ```rust
+use strig::dsl::parse;
 use strig::{Context, Reason, Request, Resource};
 
-let policy = strig::dsl::parse("documents.strig", SOURCE)?.policy;
+let policy = parse("documents.strig", SOURCE)?.policy;
 let engine = policy.engine_spec().builder()?.build()?;
-let bruno = policy.subjects.iter().find(|s| s.id.as_deref() == Some("bruno")).expect("in the policy");
+let bruno = policy
+    .subjects
+    .iter()
+    .find(|s| s.id.as_deref() == Some("bruno"))
+    .expect("in the policy");
 let ctx = Context::new(&policy.grants);
 
 let legal = Resource::new("document", "spec")
@@ -65,9 +70,13 @@ let legal = Resource::new("document", "spec")
     .within("project", "apollo")
     .within("org", "acme");
 
-let decision = engine.decide(&ctx, &Request::new(bruno, "document.edit", &legal));
+let request = Request::new(bruno, "document.edit", &legal);
+let decision = engine.decide(&ctx, &request);
 assert!(!decision.is_allowed());
-assert!(matches!(&decision.reason, Reason::Grant { grant_id, .. } if grant_id == "g-seal"));
+assert!(matches!(
+    &decision.reason,
+    Reason::Grant { grant_id, .. } if grant_id == "g-seal"
+));
 ```
 
   </Tab>
@@ -84,9 +93,13 @@ const engine = new strig.Engine({ catalog, roles, strategy });
 const ctx = new strig.Context({ grants: policy.grants });
 const bruno = policy.subjects.find((s) => s.id === 'bruno');
 
-const resource = scopeFromString('document:spec/folder:legal/project:apollo/org:acme');
-engine.check(ctx, { subject: bruno, permission: 'document.edit', resource }); // false
-engine.explain(ctx, { subject: bruno, permission: 'document.edit', resource }).decision.reason.grantId; // 'g-seal'
+const resource = scopeFromString(
+  'document:spec/folder:legal/project:apollo/org:acme',
+);
+const query = { subject: bruno, permission: 'document.edit', resource };
+
+engine.check(ctx, query);                            // false
+engine.explain(ctx, query).decision.reason.grantId;  // 'g-seal'
 ```
 
   </Tab>
@@ -127,7 +140,7 @@ Skip it when the check is a single flag on a user and will stay one. A column is
 
 Two things to know before you start:
 
-- **What is stable.** Strig is at 1.0. A breaking change to the Rust engine, the JSON spec, the policy language, the audit format or the npm package takes a new major version, with a deprecation window first. The Python, Go and Java and Kotlin packages, the Wasm ABI and the command-line tools are experimental: no semver guarantee until the versioning policy says otherwise. [Upgrading](/docs/upgrading) lists exactly what that covers.
+- **What is stable.** Strig is at 1.0. A breaking change to the Rust engine, the JSON spec, the policy language, the audit format or the npm package takes a new major version, with a deprecation window first. The Python, Go, Java and Kotlin packages, the Wasm ABI and the command-line tools are experimental: no semver guarantee until the versioning policy says otherwise. [Upgrading](/docs/upgrading) lists exactly what that covers.
 - **The client does not guard anything.** `PermissionClient` decides locally for the interface. The server still decides on every operation.
 
 ## Where to next

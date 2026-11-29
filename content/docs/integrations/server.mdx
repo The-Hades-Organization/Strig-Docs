@@ -6,7 +6,10 @@ description: Answer decisions over HTTP for services that do not embed the engin
 `strig-server` answers decisions over HTTP, for services that do not embed the engine.
 
 ```rust title="Rust"
-let source = Arc::new(MemorySource::new(Snapshot::new(Arc::new(engine), grants)));
+let source = Arc::new(MemorySource::new(Snapshot::new(
+    Arc::new(engine),
+    grants,
+)));
 let router = DecisionServer::new(source).router();
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
 axum::serve(listener, router).await?;
@@ -33,10 +36,19 @@ The client fails closed. Only a `200` counts as an answer: a timeout, a refused 
 ```rust title="Rust"
 let config = ClientConfig::default()
     .with_timeout(Duration::from_millis(250))
-    .with_breaker(BreakerConfig::default().with_failure_threshold(5).with_open_for(Duration::from_secs(10)));
+    .with_breaker(
+        BreakerConfig::default()
+            .with_failure_threshold(5)
+            .with_open_for(Duration::from_secs(10)),
+    );
 let client = Client::http("http://127.0.0.1:8080", config);
 
-let request = CheckRequest::new(Subject::user("alice"), "document.view", Resource::new("document", "d1"));
+let resource = Resource::new("document", "d1");
+let request = CheckRequest::new(
+    Subject::user("alice"),
+    "document.view",
+    resource,
+);
 if client.check(&request).await.is_allowed() {
     // serve the document
 }
@@ -78,10 +90,15 @@ let envoy = EnvoyConfig::default()
     .with_route(
         "GET,HEAD",
         "/documents/{id}",
-        RouteRule::require("document.view", ResourceTemplate::new("document", "{id}")),
+        RouteRule::require(
+            "document.view",
+            ResourceTemplate::new("document", "{id}"),
+        ),
     )?;
 let service = DecisionServer::new(source).envoy_service(envoy);
-service.serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown).await?;
+service
+    .serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown)
+    .await?;
 ```
 
 - The subject comes from a header or from the filter metadata (for example the claims `jwt_authn` validated).

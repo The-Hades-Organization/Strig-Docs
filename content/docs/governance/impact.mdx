@@ -14,11 +14,14 @@ const preview = engine.impact({
   actor: ana,
   current: grants,
   mutation: { add: grant },
-  impact: { source: { kind: 'sample', subjects: [bob], resources: [project] } },
+  impact: {
+    source: { kind: 'sample', subjects: [bob], resources: [project] },
+  },
 });
 
 if (preview.ok) {
-  console.log(preview.impact.gained);        // AccessChange[]: who gains, which permission, on which resource
+  // AccessChange[]: who gains which permission, on what.
+  console.log(preview.impact.gained);
   console.log(preview.impact.lost);
   console.log(preview.impact.indeterminate);
   console.log(preview.impact.partial);
@@ -28,7 +31,13 @@ if (preview.ok) {
 `preview.ok` is `false` when the invariants refuse the change, with `violations`. An entry of `gained` has this shape:
 
 ```json title="AccessChange"
-{ "subject": "user:bob", "permission": "project.edit", "resource": { "path": [{ "kind": "project", "id": "p1" }] }, "before": "denied", "after": "allowed" }
+{
+  "subject": "user:bob",
+  "permission": "project.edit",
+  "resource": { "path": [{ "kind": "project", "id": "p1" }] },
+  "before": "denied",
+  "after": "allowed"
+}
 ```
 
 `subject` reads `user:bob`, `role:editor`, `principal:authenticated` or `anyone`; `before` and `after` are `allowed`, `denied` or `indeterminate`.
@@ -39,11 +48,14 @@ In Rust:
 let options = ImpactOptions::new(ImpactSource::sample(
     SampleSpec::new().subject(bob).resource(project),
 )); // or ImpactSource::derived()
-let impact = governance.impact(&engine, &ana, &current, &Mutation::Add(grant), &options)?;
-for change in &impact.gained { /* change.subject, change.permission, change.resource */ }
+let change = Mutation::Add(grant);
+let impact =
+    governance.impact(&engine, &ana, &current, &change, &options)?;
+for change in &impact.gained { /* change.subject, change.permission, change.resource */
+}
 ```
 
-## Where the questions come from
+## Question sources
 
 | Source | What it asks |
 | --- | --- |
@@ -54,9 +66,9 @@ A deny, an override and a field count as they do in `check`. `ImpactOptions` tak
 
 ## Reading the answer
 
-- **`partial` is `true` when a limit cut the work**, and `notes` says which limit. Absence from the list is then not proof.
-- **`indeterminate` holds what could not be settled**: a condition or an override that cannot be evaluated. It never counts as a gain. A change is a gain only when the answer was a certain deny and is now an allow.
-- **`separation`** lists the separation-of-duties clashes the change would create, whether or not the invariant is on. See [Separation of duties](/docs/governance/separation-of-duties).
+- `partial` is `true` when a limit cut the work, and `notes` says which limit. Absence from the list is then not proof.
+- `indeterminate` holds what could not be settled: a condition or an override that cannot be evaluated. It never counts as a gain. A change is a gain only when the answer was a certain deny and is now an allow.
+- `separation` lists the separation-of-duties clashes the change would create, whether or not the invariant is on. See [Separation of duties](/docs/governance/separation-of-duties).
 
 ## Apply and keep the impact
 

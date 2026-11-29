@@ -81,7 +81,7 @@ policies/dashboard.strig-test.json
 4 passed, 0 failed, 0 errors
 ```
 
-Each case name reads as a requirement. See [Testing a policy](/docs/tools/testing).
+See [Testing a policy](/docs/tools/testing).
 
 ## 3. Four eyes: the author does not approve
 
@@ -91,8 +91,14 @@ Declare the rule in the catalog, so it holds in every decision and not only in t
 let catalog = Catalog::builder()
     .target_kinds(["dept", "report"])
     .permission(PermissionDef::new("report.create").targets(["report"]))
-    .permission(PermissionDef::new("report.approve").targets(["report"]))
-    .conflicting_actions(ActionConflict::new("four_eyes", ["report.create"], ["report.approve"]))
+    .permission(
+        PermissionDef::new("report.approve").targets(["report"]),
+    )
+    .conflicting_actions(ActionConflict::new(
+        "four_eyes",
+        ["report.create"],
+        ["report.approve"],
+    ))
     .build()?;
 ```
 
@@ -103,7 +109,10 @@ Record who acted in the report's `history` attribute (`"report.create:mara"`). W
 An analyst needs one export for an audit. Do not grant `report.export` for good; let the lead approve a window.
 
 ```js title="JavaScript"
-await flow.request({ id: 'e1', actor: lia, target, durationMs: 2 * HOUR, justification: 'Q3 audit' }, grants);
+await flow.request(
+  { id: 'e1', actor: lia, target, durationMs: 2 * HOUR, justification: 'Q3 audit' },
+  grants,
+);
 await flow.approve('e1', mara, grants, { persist: (r) => saveGrants(r.grants) });
 ```
 

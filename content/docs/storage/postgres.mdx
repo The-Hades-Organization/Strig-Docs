@@ -28,9 +28,9 @@ let _follower = store.follow(hub.subscribe(), move || connect(&url), Duration::f
 
 The core does no IO and `GrantSource` is synchronous, so `PgStore::load` reads the tables once and the engine decides from memory. The snapshot reloads when the transport delivers a `Change` (grants, tuples or a resync).
 
-- A store exists only loaded, so the engine never decides over an empty set that is missing a deny.
+- A store always starts loaded, so the engine never decides over an empty set that lacks a deny.
 - If a reload fails, the previous snapshot stays and `is_stale()` turns `true`. Put it in your readiness probe.
-- The snapshot holds every grant and tuple. Size it for that. For a very large tuple set, answer `TupleStore` from your own indexed query.
+- The snapshot holds every grant and tuple. Size it for that. For a large tuple set, answer `TupleStore` from your own indexed query.
 
 ## Write a change and notify in one transaction
 

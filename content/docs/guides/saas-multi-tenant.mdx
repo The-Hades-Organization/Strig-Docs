@@ -97,7 +97,9 @@ The cases that matter most for a tenant are the ones that must deny.
       "name": "the same member gets nothing in globex",
       "subject": "user:bruno",
       "permission": "project.read",
-      "resource": { "path": [{ "kind": "project", "id": "g1" }, { "kind": "org", "id": "globex" }] },
+      "resource": {
+        "path": [{ "kind": "project", "id": "g1" }, { "kind": "org", "id": "globex" }]
+      },
       "expect": "deny",
       "reason": "no_applicable_grant"
     },
@@ -141,8 +143,13 @@ A SaaS makes two kinds of decision, and they run in different places.
 ```ts title="TypeScript"
 import { toWhere } from '@the-hades-organization/strig/prisma';
 
-const result = engine.list(ctx, subject, 'project.read', 'project', { layout: ['project', 'org'] });
-const { where, residual } = toWhere(result, { kind: 'project', id: 'id', paths: { org: 'orgId' } });
+const layout = { layout: ['project', 'org'] };
+const result = engine.list(ctx, subject, 'project.read', 'project', layout);
+const { where, residual } = toWhere(result, {
+  kind: 'project',
+  id: 'id',
+  paths: { org: 'orgId' },
+});
 const projects = await prisma.project.findMany({ where });
 ```
 
@@ -150,7 +157,7 @@ Because the role is scoped to `org:acme`, the `where` carries `orgId = 'acme'` f
 
 The UI follows the same decisions: [`<Can>` and `useCan`](/docs/integrations/frontend) deny until the capabilities arrive.
 
-## 4. Store: Postgres, written with its notice
+## 4. Store: Postgres
 
 Keep grants, tuples and role assignments in Postgres so every API instance reads the same data. Apply a governed change and notify the other instances in one transaction, so the notice leaves if, and only if, the change commits.
 
@@ -160,8 +167,11 @@ tables.lock_governance(&tx).await?;
 let current = tables.all_grants(&tx).await?;
 let actor = tables.subject(&tx, "user", "ana").await?;
 
-let next = governance.apply(&engine, &actor, &current, &mutation, None)?;
-tables.commit_mutation(&tx, "strig:changes", &mutation).await?;
+let next =
+    governance.apply(&engine, &actor, &current, &mutation, None)?;
+tables
+    .commit_mutation(&tx, "strig:changes", &mutation)
+    .await?;
 tx.commit().await?;
 ```
 

@@ -57,7 +57,11 @@ The fixture gives two keys: `key_r1` is a `reader` of `account:acme`, and `key_n
 ```json title="policies/api.fixture.json"
 {
   "subjects": [
-    { "kind": "user", "id": "key_r1", "roles": [{ "role": "reader", "scope": { "kind": "account", "id": "acme" } }] },
+    {
+      "kind": "user",
+      "id": "key_r1",
+      "roles": [{ "role": "reader", "scope": { "kind": "account", "id": "acme" } }]
+    },
     { "kind": "user", "id": "key_none" }
   ]
 }
@@ -91,15 +95,23 @@ let envoy = EnvoyConfig::default()
     .with_route(
         "GET,HEAD",
         "/documents/{id}",
-        RouteRule::require("document.view", ResourceTemplate::new("document", "{id}")),
+        RouteRule::require(
+            "document.view",
+            ResourceTemplate::new("document", "{id}"),
+        ),
     )?
     .with_route(
         "PUT,PATCH",
         "/documents/{id}",
-        RouteRule::require("document.edit", ResourceTemplate::new("document", "{id}")),
+        RouteRule::require(
+            "document.edit",
+            ResourceTemplate::new("document", "{id}"),
+        ),
     )?;
 let service = DecisionServer::new(source).envoy_service(envoy);
-service.serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown).await?;
+service
+    .serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown)
+    .await?;
 ```
 
 - The subject header must be set by an earlier filter that verified the key, never copied from the client.
