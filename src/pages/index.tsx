@@ -196,8 +196,8 @@ export default function HomePage() {
           <CourtPanel cases={CASES} note="Same grants: g1, g2" />
           <div className="landing-intro">
             <p className="lead">
-              Strig is an authorization engine for Rust, with a policy language and a WebAssembly build. Every
-              answer carries its reason.
+              Strig is an authorization library and policy engine for Rust, with a policy language and a WebAssembly
+              build. Every answer carries its reason. Strig was previously named Themis.
             </p>
             <div className="landing-actions">
               <a className="button" data-kind="primary" href={LINKS.docs}>
