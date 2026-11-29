@@ -32,6 +32,10 @@ export function Seo({ title, fullTitle, description, path, type = 'article' }: S
       <meta name="twitter:card" content="summary" />
       <meta name="twitter:title" content={full} />
       <meta name="twitter:description" content={description} />
+      {path === '/' ? (
+        // Google Search Console ownership check for strig.vercel.app.
+        <meta name="google-site-verification" content="cdi8Lvpn_fmYZAcrkOduSpFz_Xejep20K8IOBgS184w" />
+      ) : null}
     </>
   );
 }
