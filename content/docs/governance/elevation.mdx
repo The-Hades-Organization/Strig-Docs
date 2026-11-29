@@ -26,7 +26,7 @@ let policy = ElevationPolicy::new().with(
 let flow = Elevations::new(&governance, &policy, &store); // + .with_impact(&options)
 
 // Ana asks; it waits for an approver.
-let req = ElevationRequest::new("e1", ana, target, 2 * HOUR)
+let req = ElevationRequest::new("e1", ana.clone(), target, 2 * HOUR)
     .justified("incident 42");
 let Elevated::Pending(request) = flow.request(&review, &req, None)?
 else {

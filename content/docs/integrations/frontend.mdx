@@ -57,10 +57,14 @@ import {
 canEdit = inject(StrigService<PermissionId>).can('document.edit', this.doc);
 
 // routes
-{
-  path: 'doc/:id',
-  canActivate: [strigCanActivate<PermissionId>('document.view', (route) => resourceOf(route))],
-}
+const routes: Routes = [
+  {
+    path: 'doc/:id',
+    canActivate: [
+      strigCanActivate<PermissionId>('document.view', (route) => resourceOf(route)),
+    ],
+  },
+];
 ```
 
 The route guard waits for the first capabilities (`waitMs`, default 5000 ms), so a deep link is not refused while the stream opens. It then decides locally. A timeout or a deny returns `false`, or whatever `onDeny` returns; `onDeny` runs in the injection context, so it can return a `UrlTree`.

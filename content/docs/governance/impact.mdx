@@ -48,10 +48,10 @@ In Rust:
 let options = ImpactOptions::new(ImpactSource::sample(
     SampleSpec::new().subject(bob).resource(project),
 )); // or ImpactSource::derived()
-let change = Mutation::Add(grant);
-let impact =
-    governance.impact(&engine, &ana, &current, &change, &options)?;
-for change in &impact.gained { /* change.subject, change.permission, change.resource */
+let mutation = Mutation::Add(grant);
+let impact = governance.impact(&engine, &ana, &current, &mutation, &options)?;
+for change in &impact.gained {
+    // change.subject, change.permission, change.resource
 }
 ```
 

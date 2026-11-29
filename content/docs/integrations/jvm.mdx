@@ -28,7 +28,8 @@ import io.github.thehadesorganization.strig.*;
 try (Engine engine = new Engine(spec);
      Context ctx = engine.newContext(Map.of("grants", grants))) {
   ctx.addGrant(grant);
-  boolean allowed = engine.check(ctx, request); // an exception is never an allow
+  // An exception is never an allow.
+  boolean allowed = engine.check(ctx, request);
   Decision decision = engine.decide(ctx, request, Instant.now());
   Map<String, Object> explanation = engine.explain(ctx, request);
   List<Boolean> many = engine.checkMany(ctx, List.of(request, other));
@@ -41,7 +42,9 @@ Map<String, Object> policy = Strig.compile(text);
 
 ```kotlin title="Kotlin"
 Engine(spec).use { engine ->
-    engine.newContext(mapOf("grants" to grants)).use { ctx -> engine.check(ctx, request) }
+    engine.newContext(mapOf("grants" to grants)).use { ctx ->
+        engine.check(ctx, request)
+    }
 }
 ```
 

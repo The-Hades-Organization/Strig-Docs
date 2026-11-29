@@ -10,15 +10,17 @@ description: Turn "what can this subject reach" into the where of your ORM, fail
 ```ts title="TypeScript"
 import { toWhere } from '@the-hades-organization/strig/prisma';
 
-const layout = { layout: ['document', 'project', 'org'] };
-const result = engine.list(ctx, subject, 'document.view', 'document', layout);
+const result = engine.list(ctx, subject, 'document.view', 'document', {
+  layout: ['document', 'project', 'org'],
+});
 const { where, settled, residual } = toWhere(result, {
   kind: 'document',
   id: 'id',
   // A dotted path crosses a to-one relation.
   paths: { project: 'projectId', org: 'project.orgId' },
   attrs: { owner: 'ownerId' },
-  optionalRelations: ['project'], // Prisma only: relations that may be absent
+  // Prisma only: relations that may be absent.
+  optionalRelations: ['project'],
 });
 const documents = await prisma.document.findMany({ where });
 ```
@@ -39,13 +41,19 @@ const { where } = toWhere(result, {
 const rows = await db.select().from(documents).where(where);
 
 // Kysely takes columns as strings.
-import { toWhere as toKyselyWhere } from '@the-hades-organization/strig/kysely';
+import {
+  toWhere as toKyselyWhere,
+} from '@the-hades-organization/strig/kysely';
 const { where: kyselyWhere } = toKyselyWhere(result, {
   kind: 'document',
   id: 'id',
   paths: { project: 'project_id', org: 'org_id' },
 });
-const rows2 = await db.selectFrom('document').selectAll().where(kyselyWhere).execute();
+const rows2 = await db
+  .selectFrom('document')
+  .selectAll()
+  .where(kyselyWhere)
+  .execute();
 ```
 
 ## Guarantees

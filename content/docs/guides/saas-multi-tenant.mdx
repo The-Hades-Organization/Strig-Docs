@@ -143,8 +143,9 @@ A SaaS makes two kinds of decision, and they run in different places.
 ```ts title="TypeScript"
 import { toWhere } from '@the-hades-organization/strig/prisma';
 
-const layout = { layout: ['project', 'org'] };
-const result = engine.list(ctx, subject, 'project.read', 'project', layout);
+const result = engine.list(ctx, subject, 'project.read', 'project', {
+  layout: ['project', 'org'],
+});
 const { where, residual } = toWhere(result, {
   kind: 'project',
   id: 'id',

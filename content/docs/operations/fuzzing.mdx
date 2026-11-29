@@ -26,7 +26,8 @@ You need the nightly toolchain and `cargo-fuzz`:
 ```text title="Terminal"
 rustup toolchain install nightly
 cargo install cargo-fuzz
-./fuzz/run.sh dsl_convert 120     # one target for 120 seconds, seeded from fuzz/seeds
+# One target for 120 seconds, seeded from fuzz/seeds.
+./fuzz/run.sh dsl_convert 120
 ```
 
 The seeds in `fuzz/seeds` are versioned. The corpus libFuzzer grows (`fuzz/corpus`), `fuzz/artifacts` and `fuzz/target` are not.

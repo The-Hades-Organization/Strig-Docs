@@ -28,8 +28,11 @@ ctx = strig.Context(
 )
 ctx.add_grant(grant); ctx.remove_grant("g1"); ctx.set_now(None)
 
-request = {"subject": {"kind": "user", "id": "ana"}, "permission": "project.edit",
-           "resource": strig.scope_from_string("project:p1/org:o1")}
+request = {
+    "subject": {"kind": "user", "id": "ana"},
+    "permission": "project.edit",
+    "resource": strig.scope_from_string("project:p1/org:o1"),
+}
 engine.check(ctx, request)  # bool
 # {"effect": "allow", "matched": [...], "reason": {...}}
 engine.decide(ctx, request)
@@ -42,9 +45,13 @@ engine.who_can(ctx, "project.view")
 ## Change grants under the invariants
 
 ```python title="Python"
-result = engine.apply({"actor": actor, "current": grants, "mutation": {"add": grant},
-                       "invariants": [{"kind": "custom", "name": "role_in_use"}],
-                       "audit": {"level": "forensic", "failMode": "open"}})
+result = engine.apply({
+    "actor": actor,
+    "current": grants,
+    "mutation": {"add": grant},
+    "invariants": [{"kind": "custom", "name": "role_in_use"}],
+    "audit": {"level": "forensic", "failMode": "open"},
+})
 ```
 
 ## Rules to know

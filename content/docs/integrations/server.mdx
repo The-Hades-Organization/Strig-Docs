@@ -6,10 +6,8 @@ description: Answer decisions over HTTP for services that do not embed the engin
 `strig-server` answers decisions over HTTP, for services that do not embed the engine.
 
 ```rust title="Rust"
-let source = Arc::new(MemorySource::new(Snapshot::new(
-    Arc::new(engine),
-    grants,
-)));
+let snapshot = Snapshot::new(Arc::new(engine), grants);
+let source = Arc::new(MemorySource::new(snapshot));
 let router = DecisionServer::new(source).router();
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
 axum::serve(listener, router).await?;

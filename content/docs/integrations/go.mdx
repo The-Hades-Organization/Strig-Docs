@@ -20,7 +20,8 @@ The module lives in a subdirectory, so Go resolves its versions from tags prefix
 ```go title="Go"
 import strig "github.com/The-Hades-Organization/Strig/bindings/go"
 
-engine, err := strig.NewEngine(spec) // spec: a map, a struct or a json.RawMessage
+// spec: a map, a struct or a json.RawMessage
+engine, err := strig.NewEngine(spec)
 defer engine.Close()
 
 env := map[string]any{"dept": "eng"}
@@ -30,12 +31,14 @@ ctx.AddGrant(grant); ctx.RemoveGrant("g1")
 request := map[string]any{
 	"subject": subject, "permission": "project.edit", "resource": resource,
 }
-allowed, err := engine.Check(ctx, request) // (bool, error): an error is never an allow
+// (bool, error): an error is never an allow
+allowed, err := engine.Check(ctx, request)
 // *Decision{Effect, Reason, Matched, Warnings, PolicyHash, PolicyVersion}
 decision, err := engine.Decide(ctx, request)
 explanation, err := engine.Explain(ctx, request, strig.WithNow(time.Now()))
 many, err := engine.CheckMany(ctx, []any{request, other})
-policy, err := strig.Compile(text) // the policy language, no engine needed
+// The policy language, no engine needed.
+policy, err := strig.Compile(text)
 ```
 
 ## Rules to know
