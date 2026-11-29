@@ -3,7 +3,7 @@ title: Importing Casbin and OpenFGA
 description: Convert a Casbin or OpenFGA model and its data into a .strig policy, with a report of what was narrowed or left out.
 ---
 
-`strig import` reads the model and the policy of another library and writes a `.strig` file. Nothing runs Casbin or OpenFGA: the converter is a module of the library (feature `import`, on in `strig-cli`, no IO) that takes text and returns a policy and a report.
+`strig import` reads the model and the policy of another library and writes a `.strig` file. It does not run Casbin or OpenFGA. The converter is a module of the library (feature `import`, enabled in `strig-cli`) that does no I/O: it takes text and returns a policy and a report.
 
 For a step-by-step migration, see [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga).
 
@@ -30,7 +30,7 @@ strig import casbin model.conf policy.csv -o ./policy
 ```
 
 ```text title="Output"
-wrote policy/policy.strig
+wrote ./policy/policy.strig
 converted:
   2 policy lines (`p`)
   2 grants
@@ -42,6 +42,7 @@ converted:
 language blocks
 
 target_kinds = [object]
+strategy = most_specific
 
 permission object.read {
   targets = [object]

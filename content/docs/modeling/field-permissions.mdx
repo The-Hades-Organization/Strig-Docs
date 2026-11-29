@@ -5,7 +5,7 @@ description: Let a grant cover some fields of a resource, ask which fields a sub
 
 <VersionBadge version="0.9.0" />
 
-A grant can name the fields of the resource it covers: "`document.edit` only on `title` and `body`". A grant without fields covers the whole resource, exactly as before.
+A grant can name the fields of the resource it covers, such as `document.edit` only on `title` and `body`. A grant without fields covers the whole resource.
 
 ## The decision, field by field
 
@@ -74,7 +74,7 @@ res.json(pickAllowed(document, fields)); // title and body leave; status does no
 - **`depends_on` is judged on the same field.** `document.edit` on `body` needs `document.view` on `body`, or on the whole resource.
 - **The catalog can declare the fields** of a permission. Then a grant that names another field is refused by `validate_grant` and by the policy validator (with the line and a hint), and a request for an undeclared field is denied. Without a declaration the engine trusts the names the grants use, and `allowed_fields` can answer `AllExcept` ("everything but `status`"), since it cannot list the rest.
 - **It fails closed.** A condition that cannot be evaluated drops an `allow` and keeps a `deny`, field by field. An override that allows gives every field.
-- **A policy without fields decides as it always did.**
+- **A policy without fields decides the same way with or without this feature.**
 
 ## See why a field was refused
 
@@ -84,6 +84,6 @@ Listings (`list`) and `who_can` answer for the whole resource: a field-restricte
 
 ## Governance and older readers
 
-- `NoEscalation` refuses to hand out a field the actor does not hold, and a whole-resource grant to someone who holds only some fields. `CatalogConformance` validates the fields against the catalog. See [Governance](/docs/approvals).
+- `NoEscalation` refuses to hand out a field the actor does not hold, and a whole-resource grant to someone who holds only some fields. `CatalogConformance` validates the fields against the catalog.
 - A policy that uses fields exports `"schema": 4`, so a reader of an older schema refuses it instead of reading a field-restricted grant as a whole-resource one.
 - Capabilities that carry field-restricted grants are sent in two forms: `grants` for older readers (which never see a restricted `allow` and read a restricted `deny` as whole) and `withFields` with the real ones. An older client fails closed.

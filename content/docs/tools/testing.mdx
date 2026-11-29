@@ -5,7 +5,7 @@ description: Write check and mutation cases beside the policy, run them with str
 
 <VersionBadge version="0.10.0" />
 
-Tests sit beside the policy, in `*.strig-test.json` files. `examples/policy-tests/` in the repository is a project that passes:
+`strig test` is part of `strig-cli`, which is experimental in 1.0: its options can change in a minor version. Tests sit beside the policy, in `*.strig-test.json` files. `examples/policy-tests/` in the repository is a project that passes:
 
 ```sh title="Shell"
 cargo install strig-cli --locked
@@ -13,7 +13,7 @@ strig test examples/policy-tests/
 ```
 
 ```text title="Output"
-./workspace.strig-test.json
+examples/policy-tests/workspace.strig-test.json
   PASS an admin reaches the org settings
   PASS a member does not
   PASS a member reads a project
@@ -48,17 +48,17 @@ A `check` case asks one decision. This one is the second case of that file:
 
 ## A mutation case
 
-A `mutation` case gives an actor and a change, and says whether the governance accepts or refuses it, optionally by which invariant. That is how "nobody promotes themselves" is tested against the `no_self_management` invariant.
+A `mutation` case gives an actor and a change, and says whether governance accepts or refuses it, optionally by which invariant. That is how "nobody promotes themselves" is tested against the `no_self_management` invariant.
 
 ## Exit codes
 
 | Exit | Meaning |
 | --- | --- |
 | `0` | Every case passed |
-| `1` | At least one case failed |
-| `2` | Bad input |
+| `1` | At least one case failed or errored |
+| `2` | The directory, a policy file or a test file could not be read, or there is nothing to run |
 
-An error in the test itself (a missing fixture, a subject that does not exist) is never a pass: it is counted under `errors` and exits `2`.
+An error in the test itself (a missing fixture, a subject that does not exist) is never a pass. It is reported as `ERROR`, counted under `errors` and exits `1`.
 
 ## In CI
 
@@ -68,14 +68,14 @@ An error in the test itself (a missing fixture, a subject that does not exist) i
 strig test policies/ --junit test-results/strig.xml
 ```
 
-The GitHub Action installs the CLI and runs it:
+The GitHub Action installs the CLI and runs it. Pin `version`, since an empty one installs the latest release:
 
 ```yaml title=".github/workflows/policy.yml"
-- uses: The-Hades-Organization/Strig/.github/actions/strig-test@v0.10.0
-  with: { path: policies, version: 0.10.0 }
+- uses: The-Hades-Organization/Strig/.github/actions/strig-test@v1.0.2
+  with: { path: policies, version: 1.0.2 }
 ```
 
-The action also takes `diff-base`, to run [`strig diff`](/docs/tools/diff-lint) against the base of the pull request.
+The action also takes `diff-base`, to run [`strig diff`](/docs/tools/diff-lint) against the base of the pull request (the ref must be fetched, with `fetch-depth: 0`), and `diff-fail-on`, which is `allow` or `any`.
 
 ## From code
 

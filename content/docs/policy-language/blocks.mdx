@@ -20,7 +20,7 @@ A source is the `language blocks` line, then the settings, then the declarations
 | --- | --- |
 | `target_kinds` | the kinds of resource the policy talks about, such as `[project, folder, document]` |
 | `broad_targets` | the kinds that sit at the top of a path, such as `[org]` |
-| `strategy` | `most_specific` (the default), `deny_overrides`, `permit_overrides` or `first_applicable` |
+| `strategy` | `deny_overrides` (the default), `most_specific`, `permit_overrides` or `first_applicable` |
 | `max_depth` | a number: the depth limit of a relation check |
 
 ## Declarations
@@ -146,7 +146,7 @@ Read it from the top:
 - The catalog is the three `permission` blocks. `document.view` follows from `project.view` through `implied_by`, and `document.edit` is never held without `document.view`, through `depends_on`.
 - `editor` inherits `viewer`, so an editor holds everything a viewer does.
 - Ana is an editor in Apollo, with a `dept` attribute that `g-edit` reads in its `when`. Carla is a viewer in Apollo for 2026 only: `valid_from` and `valid_until` are UTC.
-- `g-view` and `g-edit` allow on `project` inside `org:acme`. `g-seal` denies `document.edit` on the folder `legal` inside Apollo. The folder is a closer step to the document than the project, so under `most_specific` it decides.
+- `g-view` and `g-edit` allow on `project` inside `org:acme`. `g-seal` denies `document.edit` on the folder `legal` inside Apollo. The deny wins under the default `deny_overrides`, and under `most_specific` too, because the folder is a closer step to the document than the project.
 - The two invariants, `no_self_management` and `catalog_conformance`, are rules that governance checks every later change to the grants against. A change is applied only if every invariant passes.
 
 ## Relations and tuples
@@ -274,7 +274,7 @@ invariant forbid {
 
 ### Misspelled field
 
-A field misspelled, here `target` for `targets`:
+`target` written where the field is `targets`:
 
 ```text title="policy.strig"
 language blocks
@@ -293,11 +293,11 @@ policy.strig:6:3: unknown field `target` in permission
   hint: did you mean `targets`?
 ```
 
-The parser reports the missing required field and the unknown one. The hint on the second names the field you meant.
+The parser reports the missing field and the unknown one. The hint on the second names the field you meant.
 
 ### Extra closing brace
 
-A closing brace left over:
+A closing brace with no block to close:
 
 ```text title="policy.strig"
 language blocks

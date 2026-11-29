@@ -3,7 +3,11 @@ title: Java and Kotlin
 description: The same WebAssembly module on Chicory, pure JVM with no native code.
 ---
 
-`io.github.the-hades-organization:strig` is the JVM binding: the same WebAssembly module as the [Go binding](/docs/integrations/go), run on [Chicory](https://github.com/dylibso/chicory) (pure JVM, no native code), with the same JSON `EngineSpec`. Java 17 or later; Kotlin uses the same classes.
+`io.github.the-hades-organization:strig` is the JVM binding: the same WebAssembly module as the [Go binding](/docs/integrations/go), run on [Chicory](https://github.com/dylibso/chicory) (pure JVM, no native code), with the same JSON `EngineSpec`. It needs Java 17 or later, and Kotlin uses the same classes.
+
+<Callout kind="note">
+  The JVM binding is experimental: it has no semver guarantee yet and can change in a minor version. The error codes, the JSON and the decisions are those of the stable core. See [Versioning](https://github.com/The-Hades-Organization/Strig/blob/main/docs/versioning.md#what-10-guarantees-and-what-is-experimental).
+</Callout>
 
 ```xml title="pom.xml"
 <dependency>
@@ -20,22 +24,27 @@ Publishing to Maven Central is not enabled yet (it needs the project's account a
 ```java title="Java"
 import io.github.thehadesorganization.strig.*;
 
-try (Engine engine = new Engine(spec);                 // spec: a Map, a record or a JsonNode
+// spec: a Map, a record or a JsonNode
+try (Engine engine = new Engine(spec);
      Context ctx = engine.newContext(Map.of("grants", grants))) {
   ctx.addGrant(grant);
-  boolean allowed = engine.check(ctx, request);        // an exception is never an allow
+  // An exception is never an allow.
+  boolean allowed = engine.check(ctx, request);
   Decision decision = engine.decide(ctx, request, Instant.now());
   Map<String, Object> explanation = engine.explain(ctx, request);
   List<Boolean> many = engine.checkMany(ctx, List.of(request, other));
 } catch (StrigException e) {
-  e.code();                                            // INVALID_INPUT, UNKNOWN_SUBJECT, DSL_PARSE, ...
+  e.code(); // INVALID_INPUT, UNKNOWN_SUBJECT, DSL_PARSE, ...
 }
-Map<String, Object> policy = Strig.compile(text);      // the policy language, no engine needed
+// The policy language, no engine needed.
+Map<String, Object> policy = Strig.compile(text);
 ```
 
 ```kotlin title="Kotlin"
 Engine(spec).use { engine ->
-    engine.newContext(mapOf("grants" to grants)).use { ctx -> engine.check(ctx, request) }
+    engine.newContext(mapOf("grants" to grants)).use { ctx ->
+        engine.check(ctx, request)
+    }
 }
 ```
 

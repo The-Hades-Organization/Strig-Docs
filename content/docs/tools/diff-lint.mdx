@@ -22,9 +22,9 @@ WIDENED  role:admin project.write on org:(any) in project:(any)
 6 changed (6 widened, 0 narrowed); 90 questions over 6 subjects, 3 permissions, 5 resources (derived from the policies)
 ```
 
-The exit code is `1`, because `--fail-on allow` fails when any access widened. Without a clock, `before` denies: a validity window never allows without one.
+The exit code is `1`, because `--fail-on allow` fails when any access widened. Without `--fail-on`, any change fails. Without a clock, `before` denies: a validity window never allows without one.
 
-Each line gives who, which permission, on what, whether access `widened` or `narrowed`, and the grant or override responsible on each side. The two arguments are directories or `.strig` files.
+Each line gives who, which permission, on what, whether access `widened` or `narrowed`, and the grant or override responsible on each side. The two arguments are directories or `.strig` files. `--json` prints the result as JSON, and `--max-subjects` and `--max-decisions` set the limits.
 
 Without a fixture the questions are derived from the catalogs and the grants, and bounded by `QueryLimits`. A diff cut by a limit is marked `partial`, and finding no change then is not proof there is none. Pass a fixture to ask your own:
 
@@ -32,7 +32,7 @@ Without a fixture the questions are derived from the catalogs and the grants, an
 const found = strig.diff(before, after, { fixture: { resources: ['org:1'] } });
 ```
 
-In Rust it is `strig::dsl::analysis`. The `strig-test` action takes `diff-base` to diff against the base of the pull request. See [Testing a policy](/docs/tools/testing).
+In JavaScript `before` and `after` are policy documents, not paths, so the result names a responsible grant by id only. In Rust it is `strig::dsl::analysis`. The `strig-test` action takes `diff-base` to diff against the base of the pull request. See [Testing a policy](/docs/tools/testing).
 
 ## Lint a policy
 
@@ -57,9 +57,12 @@ It reports:
 - a redundant `implied_by`;
 - a condition that is always false or true;
 - a field never granted;
-- a separation-of-duties set that is already violated (`L009`, see [Separation of duties](/docs/governance/separation-of-duties)).
+- a separation-of-duties set that is already violated (`L009`, see [Separation of duties](/docs/governance/separation-of-duties));
+- under `most_specific`, a broad `deny` that a narrower `allow` overrides (`L010`).
 
-Codes run `L001` to `L009`. `--json` adds severity, position and hint for each finding. To silence one rule from code:
+Codes run `L001` to `L010`. `--json` adds severity, position and hint for each finding.
+
+The command exits `1` on a warning or worse, so a lone `info` finding like the one above exits `0`. `--fail-on error|warning|info|never` moves that line. `--ignore <code or name>` skips a rule, and a `strig-lint.json` file in the policy directory (or the file named by `--config`) does the same with `{ "ignore": ["unused-role"] }`. From code:
 
 ```js title="JavaScript"
 const findings = strig.lint(policy, { ignore: ['unused-role'] });

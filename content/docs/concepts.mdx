@@ -3,7 +3,7 @@ title: Concepts
 description: The model behind a Strig decision, from the question to the grant that decides it.
 ---
 
-A Strig decision answers one question: may this subject do this permission to this resource? This page takes the question apart, so you can write your first policy. Every answer on it is real output from the engine. Pick a command, and the bench shows the case.
+A Strig decision answers one question: may this subject do this permission to this resource? This page takes the question apart, so you can write your first policy. Every answer on it is real engine output: select a command and the bench shows the case.
 
 ## The question
 
@@ -160,7 +160,7 @@ Ana is an editor. Asked about `document.edit` on `title`, the answer is `allow`;
 
 ## Which grant decides
 
-Several grants can apply to one question. The strategy picks the one that decides. The default, `most_specific`, lets the grant on the closest step decide, and a `deny` beats an `allow` on the same step. An `allow` for one document and a `deny` for the whole project:
+Several grants can apply to one question. The strategy picks the one that decides. The default, `deny_overrides`, lets any applicable `deny` win, at any step. `most_specific` lets the grant on the closest step decide instead, and a `deny` beats an `allow` on the same step. The policy below sets `strategy most_specific` and has an `allow` for one document and a `deny` for the whole project:
 
 <BenchRef>The policy, `strategy.strig`, is in the bench.</BenchRef>
 
@@ -170,7 +170,7 @@ Several grants can apply to one question. The strategy picks the one that decide
 
 `g-edit` is on `document:spec`, at rank 0, so it beats the freeze for that one document. For `document:notes` only `g-freeze` applies.
 
-Add `strategy deny_overrides` after `broad org` and ask about `document:spec` again.
+Change the line to `strategy deny_overrides`, or delete it, and ask about `document:spec` again.
 
 <Run case="w3" />
 
@@ -178,8 +178,8 @@ The same two grants matched, and the verdict flipped. The strategy is one line o
 
 | Strategy | The deciding grant |
 | --- | --- |
-| `most_specific` | On the closest step that has any grant; a `deny` first on that step. The default. |
-| `deny_overrides` | A `deny` at any step. |
+| `deny_overrides` | A `deny` at any step. The default. |
+| `most_specific` | On the closest step that has any grant; a `deny` first on that step. |
 | `permit_overrides` | An `allow` at any step. |
 | `first_applicable` | The first applicable grant in source order. |
 
@@ -231,8 +231,11 @@ A policy that declares them exports `"schema": 5`. See [Separation of duties](/d
 Every accepted change gets a revision for its data scope, a text like `tenant@42`. A decision can name the revision it must not be older than:
 
 ```js
-await saveGrant(grant);                       // returns the revision, 'tenant@42'
-client.requireRevision('tenant@42');          // until the grants reach it, every check denies
+// saveGrant returns the revision, 'tenant@42'
+await saveGrant(grant);
+
+// until the grants reach it, every check denies
+client.requireRevision('tenant@42');
 ```
 
 A reader behind the revision denies instead of answering from older grants. [Consistency](/docs/storage/consistency) covers the stores, the server header `x-strig-min-revision` and the `revision_not_reached` error.
@@ -245,7 +248,7 @@ A reader behind the revision denies instead of answering from older grants. [Con
 - **Anything it has no condition for.** There is no regular-expression condition. Custom condition functions and overrides are code, not policy text: you register them in Rust, JavaScript or Python, and an exception in one denies.
 - **IO.** The core does no IO and needs no async runtime. Real time, transports and the HTTP server are separate crates.
 
-Three more parts of the model act on the same grants.
+Four more parts of the model act on the same grants.
 
 | Part | What it does |
 | --- | --- |

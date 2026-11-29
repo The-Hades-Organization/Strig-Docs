@@ -5,6 +5,10 @@ description: The same engine and the same JSON EngineSpec from Python, as one ab
 
 `strig-auth` is the Python binding over the same engine and the same JSON `EngineSpec` as the Rust and JavaScript APIs: a native extension (PyO3), one `abi3` wheel per platform for Python 3.9 and later, with type stubs (`py.typed`).
 
+<Callout kind="note">
+  The Python package is experimental: only a `.pyi` snapshot watches it, and it can change in a minor version. The error codes, the JSON and the decisions are those of the stable core. See [Versioning](https://github.com/The-Hades-Organization/Strig/blob/main/docs/versioning.md#what-10-guarantees-and-what-is-experimental).
+</Callout>
+
 ```sh title="Shell"
 pip install strig-auth
 ```
@@ -15,17 +19,24 @@ pip install strig-auth
 import strig
 from strig import dsl
 
-spec = dsl.load_project_dir("policies")          # or a plain dict: the EngineSpec JSON
+# Or a plain dict: the EngineSpec JSON.
+spec = dsl.load_project_dir("policies")
 engine = strig.Engine(spec)
 
-ctx = strig.Context(grants, tuples=[...], env={"dept": "eng"}, now=1_700_000_000_000)
+ctx = strig.Context(
+    grants, tuples=[...], env={"dept": "eng"}, now=1_700_000_000_000
+)
 ctx.add_grant(grant); ctx.remove_grant("g1"); ctx.set_now(None)
 
-request = {"subject": {"kind": "user", "id": "ana"}, "permission": "project.edit",
-           "resource": strig.scope_from_string("project:p1/org:o1")}
-engine.check(ctx, request)                        # bool
-engine.decide(ctx, request)                       # {"effect": "allow", "matched": [...], "reason": {...}}
-engine.explain(ctx, request)                      # the trace
+request = {
+    "subject": {"kind": "user", "id": "ana"},
+    "permission": "project.edit",
+    "resource": strig.scope_from_string("project:p1/org:o1"),
+}
+engine.check(ctx, request)  # bool
+# {"effect": "allow", "matched": [...], "reason": {...}}
+engine.decide(ctx, request)
+engine.explain(ctx, request)  # the trace
 engine.check_many(ctx, [request, other], now=1_700_000_000_000)
 engine.list(ctx, subject, "project.view", "project")
 engine.who_can(ctx, "project.view")
@@ -34,9 +45,13 @@ engine.who_can(ctx, "project.view")
 ## Change grants under the invariants
 
 ```python title="Python"
-result = engine.apply({"actor": actor, "current": grants, "mutation": {"add": grant},
-                       "invariants": [{"kind": "custom", "name": "role_in_use"}],
-                       "audit": {"level": "forensic", "failMode": "open"}})
+result = engine.apply({
+    "actor": actor,
+    "current": grants,
+    "mutation": {"add": grant},
+    "invariants": [{"kind": "custom", "name": "role_in_use"}],
+    "audit": {"level": "forensic", "failMode": "open"},
+})
 ```
 
 ## Rules to know

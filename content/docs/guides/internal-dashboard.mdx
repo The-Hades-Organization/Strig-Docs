@@ -65,12 +65,14 @@ invariant no_escalation {
 
 ## 2. Test who may and who may not
 
+`policies/dashboard.strig-test.json` has one `check` case per line below. Its fixture gives `ana` the role `analyst` and `lia` the role `finance_lead`, both scoped to `dept:sales`.
+
 ```sh title="Shell"
 strig test policies/
 ```
 
 ```text title="Output"
-./dashboard.strig-test.json
+policies/dashboard.strig-test.json
   PASS an analyst views a report in their department
   PASS an analyst cannot export
   PASS an analyst sees nothing in another department
@@ -79,7 +81,7 @@ strig test policies/
 4 passed, 0 failed, 0 errors
 ```
 
-Each name is a sentence a reviewer can read as a requirement. See [Testing a policy](/docs/tools/testing).
+See [Testing a policy](/docs/tools/testing).
 
 ## 3. Four eyes: the author does not approve
 
@@ -89,8 +91,14 @@ Declare the rule in the catalog, so it holds in every decision and not only in t
 let catalog = Catalog::builder()
     .target_kinds(["dept", "report"])
     .permission(PermissionDef::new("report.create").targets(["report"]))
-    .permission(PermissionDef::new("report.approve").targets(["report"]))
-    .conflicting_actions(ActionConflict::new("four_eyes", ["report.create"], ["report.approve"]))
+    .permission(
+        PermissionDef::new("report.approve").targets(["report"]),
+    )
+    .conflicting_actions(ActionConflict::new(
+        "four_eyes",
+        ["report.create"],
+        ["report.approve"],
+    ))
     .build()?;
 ```
 
@@ -101,7 +109,10 @@ Record who acted in the report's `history` attribute (`"report.create:mara"`). W
 An analyst needs one export for an audit. Do not grant `report.export` for good; let the lead approve a window.
 
 ```js title="JavaScript"
-await flow.request({ id: 'e1', actor: lia, target, durationMs: 2 * HOUR, justification: 'Q3 audit' }, grants);
+await flow.request(
+  { id: 'e1', actor: lia, target, durationMs: 2 * HOUR, justification: 'Q3 audit' },
+  grants,
+);
 await flow.approve('e1', mara, grants, { persist: (r) => saveGrants(r.grants) });
 ```
 
@@ -121,12 +132,12 @@ The buttons follow the same rules as the API. With React:
 
 ## 6. Answer "why can't I?"
 
-When Lia asks why she cannot export, support does not read the policy. `why_not` returns the shortest change that would allow it, and the inspector shows the full trace.
+When Lia asks why she cannot export, support does not read the policy. `why_not` returns the smallest changes that would allow it, each verified, and the inspector shows the full trace.
 
-- [Why not](/docs/governance/why-not) for the answer from code.
-- [Inspector](/docs/tools/inspector) for the trace, the matrix of permissions and the audit trail.
+- [Why not?](/docs/governance/why-not) returns the answer from code.
+- [Inspector](/docs/tools/inspector) shows the trace, the matrix of permissions and the audit trail.
 
-## 7. Run and prove
+## 7. Run
 
 - **Where decisions run.** In the dashboard's own API process with `engine.check`; no separate server is needed for one app. If other services also need the answer, run the [decision server](/docs/integrations/server).
 - **Store.** Postgres, if more than one instance runs; the JSON file store is enough for a single process. See [Postgres](/docs/storage/postgres).

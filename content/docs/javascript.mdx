@@ -3,7 +3,7 @@ title: JavaScript
 description: Install the npm package, write conditions, overrides and invariants as JavaScript functions, generate permission types for the frontend and keep grants in a JSON file.
 ---
 
-The npm package `@the-hades-organization/strig` runs the same engine on Node, Bun and in the browser. This page covers what is specific to JavaScript. Policies, decisions and governance work as they do in the other pages, with `camelCase` names. Every signature is in the [reference](/docs/reference#javascript-the-npm-package).
+The npm package `@the-hades-organization/strig` runs the same engine on Node, Bun and in the browser. Policies, decisions and governance work as described in the other pages, with `camelCase` names; this page covers what is specific to JavaScript. Every signature is in the [reference](/docs/reference#javascript-the-npm-package).
 
 ```js title="JavaScript"
 import { load } from '@the-hades-organization/strig';
@@ -24,15 +24,14 @@ Each subpath is its own import, so a browser bundle takes only what it uses.
 | --- | --- | --- |
 | `@the-hades-organization/strig` | the engine, `Context`, `compile`, `diff`, `lint`, the audit and Merkle verifiers | this page |
 | `.../client`, `.../react`, `.../angular` | a client that decides locally for the interface | [Frontend](/docs/integrations/frontend) |
-| `.../server`, `.../remote` | a hub that pushes changes, and the client of a decision server | [Server](/docs/integrations/server) |
+| `.../server`, `.../remote`, `.../protocol` | a hub that pushes changes, the client of a decision server, and the messages they exchange | [Server](/docs/integrations/server) |
 | `.../express`, `.../fastify`, `.../nestjs` | route guards | [Web frameworks](/docs/web-frameworks) |
 | `.../prisma`, `.../drizzle`, `.../kysely` | a list of allowed rows as a `where` | [ORMs](/docs/integrations/orms) |
 | `.../approvals` | approvals, elevation, recertification | [Approvals](/docs/approvals) |
 | `.../store` | grants and roles in a JSON file | [below](#grants-and-roles-in-a-json-file) |
 | `.../testing` | check that every route has a rule | [Web frameworks](/docs/web-frameworks#test-the-table) |
 | `.../types` | permission ids as a TypeScript union | [below](#catalog-types-for-the-frontend) |
-
-Every signature is in the [reference](/docs/reference#javascript-the-npm-package).
+| `.../wasm` | the path of the `.wasm` file, for a bundler or `loadSync({ wasm })` | [Frontend](/docs/integrations/frontend) |
 
 ## What the engine answers beyond a verdict
 
@@ -72,7 +71,7 @@ On Node and Bun, `load()` tries the native module and falls back to wasm. Set `S
 npm install @the-hades-organization/strig
 ```
 
-The native module no longer ships inside the main package, which had about 24 MB unpacked. Each platform has its own package, installed by npm as an optional dependency. A typical install is about 2 MB to download and 8 MB on disk.
+Each platform has its own native package, installed by npm as an optional dependency. A typical install is about 2 MB to download and 8 MB on disk.
 
 | Platform | Package |
 | --- | --- |
@@ -80,7 +79,7 @@ The native module no longer ships inside the main package, which had about 24 MB
 | macOS Intel and Apple silicon | `strig-darwin-x64`, `strig-darwin-arm64` |
 | Windows x64 | `strig-win32-x64-msvc` |
 
-Each is published as `@the-hades-organization/<name>`. The loader resolves the platform package, then a local build, then falls back to wasm.
+Each is published as `@the-hades-organization/<name>`, such as `@the-hades-organization/strig-linux-x64-gnu`. The loader resolves the platform package, then a local build, then falls back to wasm.
 
 - **Linux with musl** (Alpine, for example) has no native module and runs on the wasm backend, which is bundled in the main package. The [benchmarks](/docs/benchmarks) show what that costs.
 - **`--omit=optional` or `--no-optional`** leaves the platform package out, so `load()` falls back to wasm. With `STRIG_BACKEND=native` it throws an error that names the package to install.
@@ -89,6 +88,35 @@ Each is published as `@the-hades-organization/<name>`. The loader resolves the p
 ### Verify what you installed
 
 Every npm package is published with provenance, and each release carries a CycloneDX SBOM. `npm audit signatures` checks both of what is in your `node_modules`. [Security](/docs/security#verify-a-release) has the commands.
+
+## Resolve the path and the roles in the engine
+
+A request has to carry the resource path and the subject's roles. To build neither on every call, register how to get them once, in `hooks.resolver`. `check`, `checkMany`, `decide`, `explain` and `list`, and the `*Async` versions (`checkAsync`, `decideAsync`, `explainAsync`, `checkManyAsync`, `listAsync`), fill in what the request leaves out.
+
+```js title="JavaScript"
+const engine = new Engine(spec, {
+  resolver: {
+    // { kind: 'document', id: 'd1' } -> the whole path, most specific first, starting at that same step
+    resourcePath: (resource) => paths[resource.id],
+    // { kind: 'user', id: 'ana' } -> role names or full assignments
+    subjectRoles: (subject) => rolesOf[subject.id] ?? [],
+    timeoutMs: 2000,
+    onWarning: ({ kind, name }) => console.warn(`not in the catalog: ${kind} ${name}`),
+  },
+});
+
+await engine.checkAsync(ctx, {
+  subject: { kind: 'user', id: 'ana' },                      // no `roles`: asked of subjectRoles
+  permission: 'document.view',
+  resource: { path: [{ kind: 'document', id: 'd1' }] },     // one step: asked of resourcePath
+});
+```
+
+- **A request that carries the data is judged as it is.** A `resource.path` of more than one step, or a `subject.roles` array, even an empty one, is never replaced.
+- **A failing resolver denies.** One that throws, answers with the wrong shape, returns a path that does not start at the resource, or does not answer within `timeoutMs` (5000 by default, `*Async` calls only) makes `check` and `checkMany` answer `false` and `decide` answer `deny` with the warning `resolver_failed`. `explain`, `list` and `whyNot` throw `RESOLVER_FAILED`.
+- **Synchronous calls do not wait.** A resolver that returns a Promise counts as failed in `check`; use the `*Async` methods with an async resolver.
+- **The catalog is checked.** A resource kind, role or permission it does not declare goes once to `onWarning`, or throws `UNKNOWN_CATALOG_ENTRY` with `unknown: 'error'`. Roles are compared only when the spec declares some.
+- **`apply` and `Exclusive` do not use the resolver.**
 
 ## Rules written in JavaScript
 
@@ -140,7 +168,7 @@ The audit sink, its policy and the redactor go in the same second argument. They
 
 The frontend should not hold permission ids as loose strings. `strig-types` turns an exported catalog into one `.ts` file, so a typo is a compile error.
 
-A permission can carry its display name and description per locale, `labels` and `descriptions`, next to `label` and `description`. They are optional, they are not declared in the policy language, only in the catalog export (JSON) or the builder, and in Rust `PermissionDef::localized_label("pt-BR", "Editar")` sets one.
+A permission can carry its display name and description per locale, `labels` and `descriptions`, next to `label` and `description`. They are optional and are not declared in the policy language, only in the catalog export (JSON) or the builder. In Rust, `PermissionDef::localized_label("pt-BR", "Editar")` sets one.
 
 ```text title="Terminal"
 npx strig-types catalog.json -o src/permissions.generated.ts
@@ -155,7 +183,7 @@ import { PermissionClient } from '@the-hades-organization/strig/client';
 import { permissionLabel, isPermissionId, type PermissionId } from './permissions.generated';
 
 // With the parameter, check, decide, explain, list, whoCan, whoCanOn and checkFor accept only these ids.
-// Without it they accept any string, as before.
+// Without it they accept any string.
 const engine = new strig.Engine<PermissionId>(spec);
 const client = new PermissionClient<PermissionId>(/* ... */);
 
@@ -188,7 +216,7 @@ The file is `{ "version": 1, "grants": [...], "roles": { "<subject id>": [<assig
 
 - **It fails closed.** A missing file, invalid JSON, a repeated grant id or a `version` other than 1 throws `JsonStoreError` (`STORE_NOT_FOUND`, `STORE_CORRUPT`, `STORE_VERSION`) on load. The store never starts empty on its own. `createIfMissing` is the explicit way to start one.
 - **Writes are atomic.** The store writes a temp file in the same directory, calls `fsync`, renames it over the file and then syncs the directory. A crash leaves the old file or the new one, never half of one.
-- **Writes are serialised.** Calls in one process queue up. Between processes, a `<file>.lock` created with `O_EXCL` is held. A lock whose owner died on this host, or that is older than `lockStaleMs` (30 s), is taken over. Each change re-reads the file under the lock, so processes do not overwrite each other. After `lockTimeoutMs` (5 s) a write fails with `STORE_LOCK_TIMEOUT`.
+- **Writes are serialized.** Calls in one process queue up. Between processes, a `<file>.lock` created with `O_EXCL` is held. A lock whose owner died on this host, or that is older than `lockStaleMs` (30 s), is taken over. Each change re-reads the file under the lock, so processes do not overwrite each other. After `lockTimeoutMs` (5 s) a write fails with `STORE_LOCK_TIMEOUT`.
 - **Changes** are `addGrant`, `updateGrant`, `removeGrant`, `assignRole`, `revokeRole`, `setRoles`, or `apply(engine, input)`, which runs the governance over the grants the file holds right now and persists what it accepts. A refusal writes nothing.
 - **Reload.** `reload()` picks up an outside edit, and `watch()` does it on its own. It watches the directory, because the rename replaces the file. A bad file on reload keeps the last good snapshot, throws from `reload()` and goes to `onError` from `watch()`. `onChange` fires after every reload and every write.
 

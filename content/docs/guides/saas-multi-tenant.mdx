@@ -7,7 +7,7 @@ A tenant is an `org`. Its members read and write its projects, its admins manage
 
 ## 1. Model: the org is the anchor
 
-Every project lives under an org, so a resource path is `project:p1 → org:acme`. A role assigned with `scope = org:acme` holds only inside that org. That one line is the tenant boundary.
+Every project lives under an org, so a resource path is `project:p1 → org:acme`. A role assigned with `scope = org:acme` holds only inside that org, and that scope is the tenant boundary.
 
 ```blocks title="policies/saas.strig"
 language blocks
@@ -97,7 +97,9 @@ The cases that matter most for a tenant are the ones that must deny.
       "name": "the same member gets nothing in globex",
       "subject": "user:bruno",
       "permission": "project.read",
-      "resource": { "path": [{ "kind": "project", "id": "g1" }, { "kind": "org", "id": "globex" }] },
+      "resource": {
+        "path": [{ "kind": "project", "id": "g1" }, { "kind": "org", "id": "globex" }]
+      },
       "expect": "deny",
       "reason": "no_applicable_grant"
     },
@@ -119,7 +121,7 @@ strig test policies/
 ```
 
 ```text title="Output"
-./saas.strig-test.json
+policies/saas.strig-test.json
   PASS a member of acme reads an acme project
   PASS the same member gets nothing in globex
   PASS an admin of globex does not manage acme
@@ -129,11 +131,11 @@ strig test policies/
 5 passed, 0 failed, 0 errors
 ```
 
-The file above shows the two cases that must deny; the run also covers the two allows and a refused promotion. See [Testing a policy](/docs/tools/testing).
+The file above holds the two cases that must deny. The run also covers two allows and a refused promotion (a `mutation` case that expects `no_self_management`). See [Testing a policy](/docs/tools/testing).
 
 ## 3. Where decisions run
 
-Two decisions happen in a SaaS, and they run in different places.
+A SaaS makes two kinds of decision, and they run in different places.
 
 - **One resource** (open project `p1`): `engine.check` in the API process, from the user's roles and the resource path.
 - **A list** (all projects I can see): `engine.list` returns a filter, and your ORM runs it, so the database returns only the rows that may be allowed.
@@ -141,8 +143,14 @@ Two decisions happen in a SaaS, and they run in different places.
 ```ts title="TypeScript"
 import { toWhere } from '@the-hades-organization/strig/prisma';
 
-const result = engine.list(ctx, subject, 'project.read', 'project', { layout: ['project', 'org'] });
-const { where, residual } = toWhere(result, { kind: 'project', id: 'id', paths: { org: 'orgId' } });
+const result = engine.list(ctx, subject, 'project.read', 'project', {
+  layout: ['project', 'org'],
+});
+const { where, residual } = toWhere(result, {
+  kind: 'project',
+  id: 'id',
+  paths: { org: 'orgId' },
+});
 const projects = await prisma.project.findMany({ where });
 ```
 
@@ -150,18 +158,21 @@ Because the role is scoped to `org:acme`, the `where` carries `orgId = 'acme'` f
 
 The UI follows the same decisions: [`<Can>` and `useCan`](/docs/integrations/frontend) deny until the capabilities arrive.
 
-## 4. Store: Postgres, written with its notice
+## 4. Store: Postgres
 
 Keep grants, tuples and role assignments in Postgres so every API instance reads the same data. Apply a governed change and notify the other instances in one transaction, so the notice leaves if, and only if, the change commits.
 
 ```rust title="Rust"
 let tx = client.transaction().await?;
-lock_governance(&tx).await?;
-let current = all_grants(&tx).await?;
+tables.lock_governance(&tx).await?;
+let current = tables.all_grants(&tx).await?;
 let actor = tables.subject(&tx, "user", "ana").await?;
 
-let next = governance.apply(&engine, &actor, &current, &mutation, None)?;
-commit_mutation(&tx, "strig:changes", &mutation).await?;
+let next =
+    governance.apply(&engine, &actor, &current, &mutation, None)?;
+tables
+    .commit_mutation(&tx, "strig:changes", &mutation)
+    .await?;
 tx.commit().await?;
 ```
 
@@ -178,7 +189,7 @@ Every call to `governance.apply` can write an audit record: who changed what, an
 - **Recertify.** Run a [campaign](/docs/governance/recertification) each quarter over the admin role.
 - **Support access.** Give support staff a time-boxed [elevation](/docs/governance/elevation) instead of a standing role.
 
-## What you built
+## Summary
 
 | Concern | Where it lives |
 | --- | --- |

@@ -164,8 +164,11 @@
 .doc-body:not([data-aside]) {
   justify-content: center;
 }
+/* The text gives up room before the bench does: with the sidebar a 1280px
+   window leaves ~940px, and a full 38rem of text would squeeze the bench to
+   ~300px. The text keeps 28rem at least and its full width from ~1600px. */
 .doc-body[data-aside] {
-  grid-template-columns: minmax(0, var(--w-prose)) minmax(0, 1fr);
+  grid-template-columns: clamp(28rem, 52%, var(--w-prose)) minmax(0, 1fr);
 }
 .doc-main {
   min-width: 0;

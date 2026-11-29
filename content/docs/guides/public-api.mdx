@@ -7,7 +7,7 @@ A public API has one question at the edge: may this key do this method on this p
 
 ## 1. Model: keys are subjects, roles are scoped to an account
 
-An API key is a `user` subject whose id is the key id. Its role is assigned with the account as scope, so a key of `acme` reads only documents under `acme`.
+An API key is a `user` subject whose id is the key id. Its role is assigned with the account as scope, so a key of `acme` reads only documents under `acme`. Step 3 covers what the gateway can carry of that scope.
 
 ```blocks title="policies/api.strig"
 language blocks
@@ -57,18 +57,26 @@ The fixture gives two keys: `key_r1` is a `reader` of `account:acme`, and `key_n
 ```json title="policies/api.fixture.json"
 {
   "subjects": [
-    { "kind": "user", "id": "key_r1", "roles": [{ "role": "reader", "scope": { "kind": "account", "id": "acme" } }] },
+    {
+      "kind": "user",
+      "id": "key_r1",
+      "roles": [
+        { "role": "reader", "scope": { "kind": "account", "id": "acme" } }
+      ]
+    },
     { "kind": "user", "id": "key_none" }
   ]
 }
 ```
+
+`policies/api.strig-test.json` points at that fixture (`"fixture": "api.fixture.json"`) and has one `check` case per line below.
 
 ```sh title="Shell"
 strig test policies/
 ```
 
 ```text title="Output"
-./api.strig-test.json
+policies/api.strig-test.json
   PASS a reader key views a document
   PASS a reader key cannot edit
   PASS a key with no role gets nothing
@@ -89,18 +97,27 @@ let envoy = EnvoyConfig::default()
     .with_route(
         "GET,HEAD",
         "/documents/{id}",
-        RouteRule::require("document.view", ResourceTemplate::new("document", "{id}")),
+        RouteRule::require(
+            "document.view",
+            ResourceTemplate::new("document", "{id}"),
+        ),
     )?
     .with_route(
         "PUT,PATCH",
         "/documents/{id}",
-        RouteRule::require("document.edit", ResourceTemplate::new("document", "{id}")),
+        RouteRule::require(
+            "document.edit",
+            ResourceTemplate::new("document", "{id}"),
+        ),
     )?;
 let service = DecisionServer::new(source).envoy_service(envoy);
-service.serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown).await?;
+service
+    .serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown)
+    .await?;
 ```
 
 - The subject header must be set by an earlier filter that verified the key, never copied from the client.
+- The adapter builds the subject from that header and, with `with_roles_header` or `with_roles_metadata`, from role names that carry no scope. A `reader` role read this way reads documents of every account. To confine a key to its account at the gateway, store an `allow` grant for the key itself with the account as scope (`subject = user key_r1`, `scope = account:acme`) and leave the role assignment out.
 - A path no rule covers is a `403`. So is a missing subject, a source that is down and a deadline that passed.
 - A path with dot segments or encoded separators matches nothing, so `/documents/../admin` cannot borrow another rule.
 
@@ -114,7 +131,7 @@ The server reads grants from a `DecisionSource`. For one replica, `MemorySource`
 
 Log the decisions that matter to your customers: key creation and role changes, with `detailed` records and `redact` for fields such as `ip`. See [Audit](/docs/audit) and, to verify a chain later, the inspector's Audit tab ([Inspector](/docs/tools/inspector)).
 
-## 6. Deploy and watch
+## 6. Deploy
 
 - **Timeouts.** The client's default fails closed on a timeout; set it from your latency budget (the example in the server page uses 250 ms), and keep the circuit breaker on.
 - **Tracing.** Turn on `tracing` for a span per decision. See [Observability](/docs/operations/observability).

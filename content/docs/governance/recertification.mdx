@@ -5,20 +5,34 @@ description: Run a campaign where reviewers keep or revoke every grant in a scop
 
 <VersionBadge version="0.10.0" />
 
-A campaign (ISO 27001, SOX) has someone review, before a deadline, every grant and role assignment inside a scope, and expires what nobody renewed. Nothing here does IO: the caller supplies the instant and persists the grants.
+A campaign (ISO 27001, SOX) has someone review, before a deadline, every grant and role assignment inside a scope, and expires what nobody renewed. The flow does no IO: the caller supplies the instant and persists the grants.
 
 ```rust title="Rust"
-let spec = CampaignSpec::new("2026-q4", ReviewerRule::permission("org.manage", org_resource), "org.manage", org_resource, due_at, 90 * DAY)
-    .scoped(RecertScope::new().anchored(org_anchor).permissions(["project.edit"]))
+let id = "2026-q4";
+let perm = "org.manage";
+let reviewer = ReviewerRule::permission(perm, org_resource);
+let scope = RecertScope::new()
+    .anchored(org_anchor)
+    .permissions(["project.edit"]);
+// Default action: Expire, or Flag, or Escalate (with .escalating_to(rule)).
+let spec = CampaignSpec::new(id, reviewer, perm, org_resource, due_at, 90 * DAY)
+    .scoped(scope)
     .routed(ReviewerRoute::for_role("admin", ReviewerRule::role("ciso")))
-    .defaulting_to(DefaultAction::Expire); // or Flag, or Escalate (with .escalating_to(rule))
+    .defaulting_to(DefaultAction::Expire);
 let flow = Recertifications::new(&governance, &store); // + .with_impact(&options)
 
-let campaign = flow.open(&review, &opener, spec, &people)?;       // one item per allow grant and role assignment in scope
-flow.decide(&review, &bia, "2026-q4", "grant:ana-edit", RecertDecision::Keep, None)?;
-let revoked = flow.decide(&review, &bia, "2026-q4", "grant:caio-edit", RecertDecision::Revoke, Some("left the team"))?; // persist revoked.grants
-flow.decide(&review, &bia, "2026-q4", "grant:dan-edit", RecertDecision::Delegate { to: carl }, Some("carl owns it"))?;
-let closed = flow.close(&review, &bia, "2026-q4")?; // from the deadline on: the default action over what nobody reviewed
+// One item per allow grant and role assignment in scope.
+let campaign = flow.open(&review, &opener, spec, &people)?;
+flow.decide(&review, &bia, id, "grant:ana-edit", RecertDecision::Keep, None)?;
+let revoke = RecertDecision::Revoke;
+let reason = Some("left the team");
+let revoked = flow.decide(&review, &bia, id, "grant:caio-edit", revoke, reason)?;
+// persist revoked.grants
+let delegate = RecertDecision::Delegate { to: carl };
+let note = Some("carl owns it");
+flow.decide(&review, &bia, id, "grant:dan-edit", delegate, note)?;
+// From the deadline on: the default action over what nobody reviewed.
+let closed = flow.close(&review, &bia, id)?;
 ```
 
 ## The same campaign in JavaScript
@@ -26,11 +40,38 @@ let closed = flow.close(&review, &bia, "2026-q4")?; // from the deadline on: the
 `Recertifications` is in `@the-hades-organization/strig/approvals`. `engine.recertify(input)` is also in Python and in the Wasm ABI (`recertify`).
 
 ```js title="JavaScript"
-const flow = new Recertifications(engine, store.recertStore, { invariants, audit: { level: 'forensic' } });
-await flow.open({ id: '2026-q4', reviewer: { kind: 'permission', permission: 'org.manage', resource: orgResource }, reviewerPermission: 'org.manage', reviewerResource: orgResource, dueAt, keepPeriodMs: 90 * DAY, scope: { permissions: ['project.edit'] } }, opener, people, grants);
+const flow = new Recertifications(engine, store.recertStore, {
+  invariants,
+  audit: { level: 'forensic' },
+});
+await flow.open(
+  {
+    id: '2026-q4',
+    reviewer: {
+      kind: 'permission',
+      permission: 'org.manage',
+      resource: orgResource,
+    },
+    reviewerPermission: 'org.manage',
+    reviewerResource: orgResource,
+    dueAt,
+    keepPeriodMs: 90 * DAY,
+    scope: { permissions: ['project.edit'] },
+  },
+  opener,
+  people,
+  grants,
+);
 await flow.decide('2026-q4', 'grant:ana-edit', { action: 'keep' }, bia, grants);
-await flow.decide('2026-q4', 'grant:caio-edit', { action: 'revoke' }, bia, grants, { reason: 'left the team', persist: (r) => saveGrants(r.grants) });
-await flow.close('2026-q4', bia, grants, { persist: (r) => saveGrants(r.grants) }); // from the deadline on
+const revoke = { action: 'revoke' };
+await flow.decide('2026-q4', 'grant:caio-edit', revoke, bia, grants, {
+  reason: 'left the team',
+  persist: (r) => saveGrants(r.grants),
+});
+// From the deadline on.
+await flow.close('2026-q4', bia, grants, {
+  persist: (r) => saveGrants(r.grants),
+});
 ```
 
 ## The campaign
@@ -48,7 +89,7 @@ Opening is refused when the opener is anonymous, the deadline is not in the futu
 | Decision | Effect |
 | --- | --- |
 | `Keep` | Certifies the access for the period. The grant is not changed: the certification is the item. |
-| `Revoke` | Becomes a `Mutation` (`Remove` or `RevokeRole`) through the governance with the reviewer as actor, so the invariants and the audit apply. Persist the `grants` and `revoked_role` it returns. |
+| `Revoke` | Becomes a `Mutation` (`Remove` or `RevokeRole`) through the governance with the reviewer as actor, so the invariants and the audit apply. Persist the `grants` it returns and the `role_delta` (`role_deltas` for `close`), applied over the roles you store. |
 | `Delegate` | Hands the item to someone who holds the reviewer permission, with a reason. |
 
 The reviewer needs the campaign's permission and never reviews their own access. [Separation of duties](/docs/governance/separation-of-duties) applies to them: a reviewer who has a clash is refused. Nobody decides from the deadline on.

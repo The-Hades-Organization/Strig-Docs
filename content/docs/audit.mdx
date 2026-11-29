@@ -22,7 +22,9 @@ Each level keeps everything from the one above it. Sizes are compact JSON bytes 
 | `detailed` | The whole grant, the full actor, the violation messages, the request metadata | 1,097 | 1.10 GB |
 | `forensic` | The SHA-256 digest of the grant set before and after, and the hash chain | 1,415 | 1.42 GB |
 
-Decisions are recorded by `Auditor::decide`, and at `forensic` they carry the full trace from `explain`. `AuditLevel::estimate_bytes(n)` projects your own volume.
+Decisions are recorded by `Auditor::decide`, and at `forensic` they carry the full trace from `explain`. `Auditor::decide_closed` returns a deny when the record of an allow cannot be written. `AuditLevel::estimate_bytes(n)` projects your own volume.
+
+An engine built with a policy hash or version stamps each decision with them, and the record of a decision carries `policy: { hash?, version? }` from `standard` up. The hash is covered by the chain and left out when absent, so stored trails still verify. `strig audit report` lists the policies found in a trail. The definition of the hash is in [`docs/audit-format.md`](https://github.com/The-Hades-Organization/Strig/blob/main/docs/audit-format.md#policy-hash).
 
 ## When the sink fails
 
@@ -58,7 +60,7 @@ let auditor = Auditor::new(AuditLevel::Forensic, sink)
 
 ### The sink in JavaScript
 
-On Node, Bun and in wasm, the sink and its policy go in the second argument of `Engine`. The sink is synchronous, and a throw is a failure of the sink.
+On Node, Bun and in wasm, the sink and its policy go in the second argument of `Engine`. The sink is synchronous. A throw is a failure of the sink, and so is a returned Promise, so an `async` function makes every write fail.
 
 ```js title="JavaScript"
 const engine = new Engine(spec, {
@@ -94,7 +96,7 @@ engine.apply({
 });
 ```
 
-It replaces the value of those attribute keys in `meta`, in the `attrs` of the actor and the resource, and in their copies inside a decision trace. The mask defaults to `[redacted]`. For anything else, pass a function: `hooks.auditRedact` in JavaScript, `Auditor::with_redactor` in Rust. It runs after `audit.redact`.
+It replaces the value of those attribute keys in `meta`, in the `attrs` of the actor and the resource, in their copies inside a decision trace, and in the text of condition traces, problems and warnings. The mask defaults to `[redacted]`. For anything else, pass a function: `hooks.auditRedact` in JavaScript, `Auditor::with_redactor` in Rust. It runs after `audit.redact`.
 
 - **If a redactor fails, the change is refused, whatever the failure mode.** A record is never written unmasked.
 - **The hash covers the masked record.** A log that only ever held the masked version still verifies. `before_digest` and `after_digest` are computed before redaction and carry no attribute.
@@ -111,7 +113,9 @@ const { verifyAuditChain } = await load();
 verifyAuditChain(records);   // { ok: true, head } or { ok: false, code, index, message }
 ```
 
-`code` is one of `TAMPERED`, `BROKEN`, `UNCHAINED`, `ANCHOR_MISMATCH` and `HEAD_MISMATCH`. Verify with the records as stored: they are re-serialized in the canonical order, so it does not matter that a JavaScript object does not keep the order of its keys. In Rust, `audit::verify_chain(&records)`, and `Auditor::resume_chain` continues a chain after a restart.
+`code` is one of `TAMPERED`, `BROKEN`, `UNCHAINED`, `ANCHOR_MISMATCH` and `HEAD_MISMATCH`. Verify with the records as stored, in snake_case, as the sink receives them: they are re-serialized in the canonical order, so it does not matter that a JavaScript object does not keep the order of its keys. The object `apply` returns in `audit` uses camelCase names and does not verify; store what the sink receives.
+
+The first record must open the chain, with no `prev_hash`. A list that starts further in is refused unless you pass the hash it continues as `start` (see [Anchor the head](#anchor-the-head)). In Rust, `audit::verify_chain(&records)` returns `ChainError::NotGenesis` for such a list, and `verify_json_lines` also returns `ChainError::NonCanonical` for a line that is not the canonical form of its record: re-export it with the library. `Auditor::resume_chain` continues a chain after a restart.
 
 ### Chain records in your own log
 
@@ -200,7 +204,7 @@ verifyTimestamp({ response: base64Der, head, roots: caPem });
 // { ok: false, code: 'UNTRUSTED_CHAIN', message }
 ```
 
-The check fails closed: with no root every response is refused, and the status, the imprint, the signature, the certificate chain and the `id-kp-timeStamping` usage must all hold. Revocation (CRL, OCSP) is not consulted. In Rust the request is `strig::timestamp::TimestampRequest::for_chain_head(head, nonce)` and the check is `verify_response` (feature `timestamp`); the core does no network IO, so you POST the request yourself.
+The check fails closed: with no root every response is refused, and the status, the imprint, the signature, the certificate chain and the `id-kp-timeStamping` usage must all hold. The DER must be strict, the signer certificate must be the one the token names, issuers must allow `keyCertSign` and respect `pathLenConstraint`, and a certificate with an unknown critical extension, or with `nameConstraints` in the chain, is refused. Revocation (CRL, OCSP) is not consulted. In Rust, `TimestampRequest::for_chain_head(head, nonce)` from `strig::timestamp` builds the request and `verify_response` checks the answer (feature `timestamp`); the core does no network IO, so you POST the request yourself.
 
 ## Report on a trail
 
@@ -210,7 +214,7 @@ The check fails closed: with no root every response is refused, and the status, 
 strig audit report trail.jsonl --anchor-head 9f2c… --timestamp head.tsr --root ca.pem
 ```
 
-It lists the period, records per action and outcome, applied changes per actor, refusals per invariant, every chain break with its position, the anchors compared with the trail, and each stamp verified against the head. `--json` prints the same as data. The exit status is `0` when the trail conforms, `1` when it does not, and `2` for a usage error; an empty trail does not conform. The flags are in the [reference](/docs/reference#command-line-strig-cli).
+It lists the period, records per action and outcome, applied changes per actor, refusals per invariant, the policies found, every chain break with its position, the anchors compared with the trail, and each stamp verified against the head. A stamp dated before the latest record fails with `TIME_BEFORE_RECORDS`. To check a stretch of a trail, pass the hash it continues with `--anchor-start`. `--json` prints the same as data. The exit status is `0` when the trail conforms, `1` when it does not, and `2` for a usage error; an empty trail does not conform. The flags are in the [reference](/docs/reference#command-line-strig-cli).
 
 ## The format is versioned
 

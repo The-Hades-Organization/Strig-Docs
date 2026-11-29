@@ -6,13 +6,26 @@ description: Answer decisions over HTTP for services that do not embed the engin
 `strig-server` answers decisions over HTTP, for services that do not embed the engine.
 
 ```rust title="Rust"
-let source = Arc::new(MemorySource::new(Snapshot::new(Arc::new(engine), grants)));
+let snapshot = Snapshot::new(Arc::new(engine), grants);
+let source = Arc::new(MemorySource::new(snapshot));
 let router = DecisionServer::new(source).router();
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
 axum::serve(listener, router).await?;
 ```
 
 The router serves `POST /v1/check`, `/v1/check/batch`, `/v1/list`, `/v1/who` and `/v1/access`, plus `GET /health/live` and `/health/ready`. Grants come from a `DecisionSource`; `MemorySource` holds a `Snapshot` you can `replace`. Decisions use the server's clock. The full contract is in [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/API.md).
+
+<Callout kind="warning">
+  The server does not authenticate and has no rate limit. `/v1/list`, `/v1/who` and `/v1/access` tell whoever reaches the port who can do what. Bind it to a private interface (the example uses `127.0.0.1`) and put it behind a gateway or a service mesh that authenticates the caller and limits the rate.
+</Callout>
+
+You do not have to write a `main`: `strig-serverd` builds the `strig-server` binary, with a TOML configuration, an authenticated write API, `/healthz`, `/readyz` and `/metrics`, policy reload and graceful shutdown. The configuration schema is in [`docs/server.md`](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md). The binary, its container image and the Helm chart are experimental.
+
+### Contextual tuples
+
+`check` (each check of a batch too), `list`, `who` and `access` take an optional `contextualTuples` array: relation tuples, with their condition and expiry, that hold for that request only. A contextual tuple with the identity of a stored one replaces it, and among contextual tuples with one identity the last wins. None is written to the store or seen by another request.
+
+They must come from your application's code, never from an end user's input, because one that replaces a stored tuple can lift a ban. `ServerConfig::with_max_contextual_tuples` (`limits.max_contextual_tuples` in the binary, default 100) caps them per request, and past it the answer is `400 invalid_request`. The AuthZEN routes do not take them.
 
 ## Call it from a service
 
@@ -21,10 +34,19 @@ The client fails closed. Only a `200` counts as an answer: a timeout, a refused 
 ```rust title="Rust"
 let config = ClientConfig::default()
     .with_timeout(Duration::from_millis(250))
-    .with_breaker(BreakerConfig::default().with_failure_threshold(5).with_open_for(Duration::from_secs(10)));
+    .with_breaker(
+        BreakerConfig::default()
+            .with_failure_threshold(5)
+            .with_open_for(Duration::from_secs(10)),
+    );
 let client = Client::http("http://127.0.0.1:8080", config);
 
-let request = CheckRequest::new(Subject::user("alice"), "document.view", Resource::new("document", "d1"));
+let resource = Resource::new("document", "d1");
+let request = CheckRequest::new(
+    Subject::user("alice"),
+    "document.view",
+    resource,
+);
 if client.check(&request).await.is_allowed() {
     // serve the document
 }
@@ -66,16 +88,22 @@ let envoy = EnvoyConfig::default()
     .with_route(
         "GET,HEAD",
         "/documents/{id}",
-        RouteRule::require("document.view", ResourceTemplate::new("document", "{id}")),
+        RouteRule::require(
+            "document.view",
+            ResourceTemplate::new("document", "{id}"),
+        ),
     )?;
 let service = DecisionServer::new(source).envoy_service(envoy);
-service.serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown).await?;
+service
+    .serve(TcpListener::bind("127.0.0.1:9191").await?, shutdown)
+    .await?;
 ```
 
 - The subject comes from a header or from the filter metadata (for example the claims `jwt_authn` validated).
 - Each method and path pattern asks one permission; the resource is a template over the path parameters.
 - `OK` on an allow. `PERMISSION_DENIED` with HTTP 403 on a deny, a path no rule covers, a missing subject, a source that is down or a deadline that passed, with an optional fixed `x-strig-reason`.
-- A path with dot segments or encoded separators matches nothing.
+- A path with dot segments or encoded separators matches nothing. So does a segment with a `;` (a path parameter, raw or encoded), because some upstreams such as Tomcat and Spring drop it and would serve another path; `with_path_params(PathParams::Strip)` strips it as they do.
+- `with_roles_metadata("envoy.filters.http.jwt_authn", ["payload", "roles"])` reads roles from the filter metadata. Once set, the roles header is never read and a missing claim means no roles. If you use the roles header, remove `x-user` and `x-roles` from the request before the JWT filter, because some Envoy versions append to a header instead of replacing it.
 
 See [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/API.md#envoy-external-authorization-grpc-feature-envoy) and the sample [`envoy.yaml`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/examples/envoy.yaml).
 

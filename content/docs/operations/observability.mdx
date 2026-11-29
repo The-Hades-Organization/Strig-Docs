@@ -6,13 +6,13 @@ description: Turn on spans and metrics with the tracing feature, pick your own b
 Every crate has an optional `tracing` feature, off by default. It adds spans through [`tracing`](https://docs.rs/tracing) and metrics through the [`metrics`](https://docs.rs/metrics) facade. You pick the backend: Prometheus, OpenTelemetry or your own recorder.
 
 ```toml title="Cargo.toml"
-strig = { version = "0.10", features = ["tracing"] }
-strig-server = { version = "0.10", features = ["tracing"] }
+strig = { version = "1.0", features = ["tracing"] }
+strig-server = { version = "1.0", features = ["tracing"] }
 ```
 
 The features chain: `strig-sync/tracing` turns on `strig/tracing`; `strig-postgres/tracing` and `strig-redis/tracing` turn on `strig-sync/tracing`; `strig-server/tracing` turns on `strig/tracing`.
 
-## What it costs
+## Cost
 
 With the feature off, nothing is compiled in. With it on and no subscriber or recorder installed, a decision costs about 110 ns more:
 
@@ -22,7 +22,7 @@ With the feature off, nothing is compiled in. With it on and no subscriber or re
 | Feature off | 518 ns |
 | Feature on, nothing installed | 630 ns |
 
-The bigger operations are within noise. The core still does no IO and still compiles to WebAssembly with and without the feature; there, the decision latency histogram is not recorded, because `std::time::Instant` is not available on `wasm32-unknown-unknown`. The JavaScript binding is not instrumented.
+The bigger operations are within noise. The core still does no IO and compiles to WebAssembly with and without the feature. On `wasm32-unknown-unknown` the decision latency histogram is not recorded, because `std::time::Instant` is not available there. The JavaScript binding is not instrumented.
 
 ## Export over OpenTelemetry
 
@@ -35,11 +35,11 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
 
 Point the endpoint at your collector. Decision and query spans are `debug`; the rest are `info`, so set the filter to see them. Events (a dropped audit record, a lost `LISTEN` connection, a breaker changing phase) go out at `warn` or `info`.
 
-## No personal data
+## Labels and personal data
 
 A metric label is one of: operation, permission (only a permission the catalog knows; anything else is `unknown`), effect, reason kind, invariant name, step, outcome, status, change kind, transport name, route, error code, breaker phase. Never a subject id, a resource id, an attribute or a request body. Spans carry the same fields.
 
-Tests in each crate run a scenario with recognizable ids and fail if one shows up in a label or a span. An invariant you write labels the metric with the name you gave it, so keep that name a constant.
+Tests in each crate run a scenario with recognizable ids and fail if one shows up in a label or a span. An invariant you write labels the metric with the name you gave it, so keep that name constant.
 
 A decision made by a custom invariant or override while governance judges a change belongs to that change. Only the outermost operation on a thread feeds the metrics, so `strig_decisions_total` counts what your application asked for. Spans nest either way.
 
@@ -71,7 +71,7 @@ A decision made by a custom invariant or override while governance judges a chan
 | `strig_client_breaker_transitions_total` | counter | `to` (`closed`, `half_open`, `open`) |
 | `strig_client_breaker_state` | gauge | none. `0` closed, `1` half open, `2` open. |
 
-Two worth an alert: `strig_audit_pending` growing means the audit sink is failing and records are queuing, and `strig_client_breaker_state` at `2` means a client has stopped calling a decision server that keeps failing.
+Two are worth an alert. A growing `strig_audit_pending` means the audit sink is failing and records are queuing. A `strig_client_breaker_state` of `2` means a client has stopped calling a decision server that keeps failing.
 
 ## Spans
 

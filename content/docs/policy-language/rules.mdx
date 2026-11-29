@@ -20,7 +20,7 @@ A source is the `language rules` line, then one statement per line.
 | --- | --- |
 | `kinds` | `kinds a, b, c` |
 | `broad` | `broad org` |
-| `strategy` | `strategy <name>`, where the name is `most_specific`, `deny_overrides`, `permit_overrides` or `first_applicable` |
+| `strategy` | `strategy <name>`, where the name is `deny_overrides` (the default), `most_specific`, `permit_overrides` or `first_applicable` |
 | `depth` | `depth <n>` |
 | `permission` | `permission <id> on <kinds> [implied by <ids>] [depends_on <ids>] [fields <names>] [label "..."] [about "..."] [non-delegable] [management-only] [override-only] [meta k = "v"]` |
 | `role` | `role <name> [inherits <names>]` |
@@ -82,7 +82,7 @@ Read it from the top:
 - Each `permission` line is a catalog entry. `document.view` follows from `project.view` through `implied by`, and `document.edit` is never held without `document.view`, through `depends_on`. The comment indented under it belongs to that line.
 - `role editor inherits viewer` makes an editor hold everything a viewer does. Declaration order does not matter, so `viewer` can come after the role that inherits it.
 - The `user:` lines fill in the subjects. Ana is an editor in Apollo and has a `dept` attribute that `g-edit` reads in its `when`. Carla is a viewer in Apollo for 2026 only, with dates in UTC.
-- The three grant lines each start with their id. `g-seal` denies `document.edit` on the folder `legal` inside Apollo, a closer step to the document than the project, so under `most_specific` it decides.
+- The three grant lines each start with their id. `g-seal` denies `document.edit` on the folder `legal` inside Apollo. The deny wins under the default `deny_overrides`, and under `most_specific` too, because the folder is a closer step to the document than the project.
 - The two `always` lines are invariants, rules that governance checks every later change to the grants against.
 
 ## Relations and tuples
@@ -189,7 +189,7 @@ g1 allow role editor to doc.read on doc
 
 ```text title="Error"
 policy.strig:6:1: unknown statement `g1`
-  hint: expected one of: kinds, broad, strategy, depth, permission, role, subject, tuple, relation, relations, override, always
+  hint: expected one of: kinds, broad, strategy, depth, permission, role, subject, tuple, relation, relations, override, always, mutually-exclusive, conflicting-actions
 ```
 
 ### The old needs word

@@ -1,7 +1,7 @@
 import type { BenchCase, BenchCode, PageBench } from './types';
 
 // The bench of Concepts (content/docs/concepts.mdx). Policies, code and
-// outputs come from Strig 0.6.1, run through the program of "The question";
+// outputs come from Strig 1.0.2, run through the program of "The question";
 // keep them byte for byte.
 
 const QUESTION = `language rules
@@ -129,6 +129,7 @@ const STRATEGY = `language rules
 
 kinds project, document
 broad org
+strategy most_specific
 
 permission document.edit on project, document
 
@@ -142,14 +143,22 @@ g-freeze: deny anyone to document.edit on project in org:acme`;
 const REASON = `/// Why the decision came out the way it did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Reason {
     /// An override decided before the grants.
-    Override { name: String },
+    Override {
+        /// [\`Override::name\`](crate::Override::name) of the override that ruled.
+        name: String,
+    },
     /// A grant decided, chosen by the strategy.
     Grant {
+        /// Id of the deciding grant.
         grant_id: String,
+        /// Permission the grant names. It is the requested one or one that implies it.
         permission: String,
+        /// Position of the path step the grant matched (0 is the most specific).
         rank: usize,
+        /// [\`Strategy::name\`](crate::Strategy::name) of the strategy that picked the grant.
         strategy: String,
     },
     /// No grant applied: default-deny.
@@ -158,7 +167,12 @@ pub enum Reason {
     UnknownPermission,
     /// The permission would be allowed, but a prerequisite (\`depends_on\`) is not allowed on the
     /// same resource.
-    MissingPrerequisite { permission: String, prerequisite: String },
+    MissingPrerequisite {
+        /// The requested permission.
+        permission: String,
+        /// The first prerequisite, in catalog order, that is not allowed.
+        prerequisite: String,
+    },
 }`;
 
 const MAIN_RS = `use strig::dsl::fs::read_file;
@@ -246,7 +260,12 @@ const NO_GRANT = 'No grant on this step.';
 const quiet = (step: string, rank: string) => ({ step, rank, quiet: true, fate: NO_GRANT });
 const MOST_SPECIFIC = (
   <>
-    Strategy: <code>most_specific</code>, the default.
+    Strategy: <code>most_specific</code>, set by the policy.
+  </>
+);
+const DENY_OVERRIDES = (
+  <>
+    Strategy: <code>deny_overrides</code>, the default.
   </>
 );
 const NOTHING_APPLIED = (
@@ -329,7 +348,7 @@ export const bench: PageBench = {
           quiet('org:acme', 'rank 2'),
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('question.strig', 'ana', 'document.view', 'spec', 'apollo'),
       output: {
@@ -341,7 +360,7 @@ export const bench: PageBench = {
     "grant_id": "g-view",
     "permission": "document.view",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-view"
@@ -431,7 +450,7 @@ export const bench: PageBench = {
           quiet('org:acme', 'rank 2'),
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('perms.strig', 'ana', 'document.invoice.export', 'd1', 'apollo'),
       output: {
@@ -443,7 +462,7 @@ export const bench: PageBench = {
     "grant_id": "g-export",
     "permission": "document.export",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-export"
@@ -542,7 +561,7 @@ export const bench: PageBench = {
           },
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('targets.strig', 'dan', 'document.view', 'spec', 'apollo'),
       output: {
@@ -554,7 +573,7 @@ export const bench: PageBench = {
     "grant_id": "g-view",
     "permission": "document.view",
     "rank": 2,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-view"
@@ -670,7 +689,7 @@ export const bench: PageBench = {
     "grant_id": "g-edit",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-edit"
@@ -768,7 +787,7 @@ export const bench: PageBench = {
     "grant_id": "g-legal",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-legal"
@@ -855,12 +874,10 @@ export const bench: PageBench = {
     "kind": "no_applicable_grant"
   },
   "warnings": [
-    "grant g-legal: atributo ausente: subject.dept"
+    "grant g-legal: missing attribute: subject.dept"
   ]
 }`,
-        portuguese: ['"grant g-legal: atributo ausente: subject.dept"'],
       },
-      note: 'The warning text is in Portuguese in 0.6.1.',
       run: { command: 'conditions.strig eve document.edit document:spec project:apollo org:acme' },
     },
     {
@@ -932,7 +949,7 @@ export const bench: PageBench = {
           quiet('org:acme', 'rank 2'),
           quiet('global', 'rank 3'),
         ],
-        foot: MOST_SPECIFIC,
+        foot: DENY_OVERRIDES,
       },
       ...ask('prereq.strig', 'ana', 'document.edit', 'spec', 'apollo'),
       output: {
@@ -944,7 +961,7 @@ export const bench: PageBench = {
     "grant_id": "g-edit-ana",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-edit-ana"
@@ -1117,7 +1134,7 @@ export const bench: PageBench = {
       id: 'y1',
       section: 'reading-the-answer',
       tab: 'Reason',
-      code: { rust: [{ title: 'Reason · strig 0.6.1', code: REASON, lang: 'rust' }] },
+      code: { rust: [{ title: 'Reason · strig 1.0.2', code: REASON, lang: 'rust' }] },
       note: (
         <>
           <code>tag = &quot;kind&quot;</code> and <code>snake_case</code> are why <code>NoApplicableGrant</code> prints
