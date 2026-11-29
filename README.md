@@ -1,7 +1,7 @@
 # Strig docs
 
 Documentation site for [Strig](https://github.com/The-Hades-Organization/Strig), a generic Rust
-authorization library with a policy language in three syntaxes (Blocks, Rules and Actors).
+authorization library and policy engine with a policy language in three syntaxes (Blocks, Rules and Actors).
 
 The site is static. It is built with [Waku](https://waku.gg) (React Server Components), MDX through
 `fumadocs-mdx`, and `fumadocs-core` for the page tree, table of contents and search index. There is
