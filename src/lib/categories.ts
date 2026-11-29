@@ -37,6 +37,7 @@ const LABELS: Record<string, string> = {
   '/docs/compare': 'Overview',
   '/docs/compare/casbin': 'Casbin',
   '/docs/compare/openfga': 'OpenFGA',
+  '/docs/compare/permify': 'Permify',
   '/docs/compare/oso': 'Oso',
   '/docs/compare/cedar': 'Cedar',
   '/docs/compare/gatehouse': 'Gatehouse',
