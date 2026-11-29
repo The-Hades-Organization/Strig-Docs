@@ -1,0 +1,415 @@
+---
+title: Change policies at runtime
+description: Grants, conditions, roles and the policy text are data. Change one in a store, a file, a git repository or an S3 object and every instance decides with the change, with no recompile and no deploy.
+---
+
+You do not recompile or redeploy your program to change a policy. Grants and their conditions, role assignments and relation tuples live in a store such as Postgres or Redis. The policy itself, with its catalog, roles and strategy, is text in the [policy language](/docs/policy-language) or a JSON spec, and the engine is built from it when the process loads it. None of it is compiled into your program. The one piece of code in the picture is a condition function of your own, registered with [`ConditionRegistry::register`](https://docs.rs/strig/1.0.1/strig/struct.ConditionRegistry.html) (see the [reference](/docs/reference)); the [Limits](#limits) section lists what else needs a release.
+
+A change reaches running instances in one of three ways:
+
+- **A shared store, read on each decision.** An instance that loads grants and tuples from [Postgres](/docs/storage/postgres) or [Redis](/docs/storage/redis) for each decision sees a write on the next one.
+- **A notification.** An instance that caches capabilities is told to reload by a `Change` that `strig-sync` publishes over Redis, Postgres `LISTEN/NOTIFY` or a transport of yours.
+- **A reload of the policy text.** `strig-server` watches a directory, a git repository or an S3 object. It validates the new policy before it swaps it in, and keeps the old one if the new one is invalid.
+
+| What changes | Where it lives | How instances learn |
+| --- | --- | --- |
+| A grant, a condition, a window | Store | Next read, or a `Change` for caches |
+| A role assignment, a relation tuple | Store | Next read, or a `Change` for caches |
+| The policy: catalog, roles, strategy, overrides | Text or JSON in a directory, git or S3 | Reload by `strig-server`, or a rebuilt `Engine` in your process |
+| A condition function of your own | Your code | A release |
+
+The sections below take six situations. Each starts from the problem and shows the change.
+
+## A SaaS where each tenant sets its own limits
+
+Every customer of a B2B product wants to decide who approves payments and up to what amount. The policy declares the permission `payment.approve` and the role `approver` once. A tenant's limit is a grant scoped to its org, with an `lt` condition on an attribute of the resource. Ana's role is scoped to the same org, so it holds nowhere else.
+
+<Tabs>
+  <Tab label="Rust">
+
+```rust
+let acme = Grant::allow(
+    "acme-approve-up-to-5000",
+    SubjectMatcher::role("approver"),
+    "payment.approve",
+    TargetSelector::kind("payment"),
+)
+.scoped(Anchor::new("org", "acme"))
+.when(Condition::lt(Operand::attr("resource.amount"), Operand::lit(5000)));
+
+let ana = Subject::user("ana")
+    .with_role_in("approver", Anchor::new("org", "acme"));
+let payment = Resource::new("payment", "p1")
+    .within("org", "acme")
+    .with_attr("amount", 4000);
+
+let grants = vec![acme];
+assert!(engine.check(
+    &Context::new(&grants),
+    &Request::new(&ana, "payment.approve", &payment),
+));
+```
+
+  </Tab>
+  <Tab label="Node">
+
+```js
+const acme = {
+  id: 'acme-approve-up-to-5000',
+  subject: { kind: 'role', id: 'approver' },
+  permission: 'payment.approve',
+  target: { kind: 'payment' },
+  effect: 'allow',
+  scope: { kind: 'org', id: 'acme' },
+  condition: { op: 'lt', left: { attr: 'resource.amount' }, right: 5000 },
+};
+
+const ana = {
+  kind: 'user',
+  id: 'ana',
+  roles: [{ role: 'approver', scope: { kind: 'org', id: 'acme' } }],
+};
+const payment = { ...scopeFromString('payment:p1/org:acme'), attrs: { amount: 4000 } };
+
+const context = new Context({ grants: [acme] });
+engine.check(
+  context,
+  { subject: ana, permission: 'payment.approve', resource: payment },
+); // true
+```
+
+  </Tab>
+</Tabs>
+
+When Acme's admin raises the limit to 10 000, the stored grant changes and nothing is deployed. A payment of 9 000 is denied before the change and allowed after it, and a payment in another org stays denied.
+
+With `strig-server`, the admin's action is a call to the [write API](https://github.com/The-Hades-Organization/Strig/blob/v1.0.1/docs/server.md#write-api), which is off by default and needs its own `write` key. The body is the same JSON as the Node grant above:
+
+```sh
+curl -X POST localhost:8080/admin/v1/grants \
+  -H "authorization: Bearer $STRIG_WRITE_KEY" -H 'content-type: application/json' \
+  -d '{"id":"acme-approve-up-to-5000","subject":{"kind":"role","id":"approver"},
+       "permission":"payment.approve","target":{"kind":"payment"},"effect":"allow",
+       "scope":{"kind":"org","id":"acme"},
+       "condition":{"op":"lt","left":{"attr":"resource.amount"},"right":5000}}'
+# {"applied":true,"revision":"strig@2"}
+```
+
+The server refuses an id that already exists (`422`, `grant ... already exists`), so a change of limit is a `DELETE /admin/v1/grants/{id}` followed by a `POST`. Between the two calls the tenant has no grant and the engine denies.
+
+To raise a limit with no gap, add the new grant under a new id first and delete the old one afterwards. Governance judges each call, and the audit records the actor, which is the key `id`.
+
+## Blocking an attack while it happens
+
+During an incident you need to stop one range of addresses, one region, one app build or one account, now, without touching the code. Write a `deny` for it. Under `DenyOverrides`, the default strategy, a `deny` wins over any `allow`, at any step of the resource path, so the block holds whatever roles the caller has.
+
+<Tabs>
+  <Tab label="Rust">
+
+```rust
+let block = Grant::deny(
+    "incident-42-block-range",
+    SubjectMatcher::Any,
+    "project.read",
+    TargetSelector::kind("project"),
+)
+.when(Condition::ip_in(
+    Operand::attr("env.ip"),
+    Operand::lit(vec!["203.0.113.0/24", "2001:db8:bad::/48"]),
+))
+.valid_until(1_796_083_200_000); // lifts itself on 2026-12-01 00:00 UTC
+
+let mut env = Attributes::new();
+env.insert("ip".into(), "203.0.113.7".into());
+let grants = vec![member_reads, block];
+let context = Context::new(&grants).with_env(&env).at(now_ms);
+assert!(!engine.check(&context, &request));
+```
+
+  </Tab>
+  <Tab label="Node">
+
+```js
+const block = {
+  id: 'incident-42-block-range',
+  subject: { kind: 'any' },
+  permission: 'project.read',
+  target: { kind: 'project' },
+  effect: 'deny',
+  condition: {
+    op: 'ip_in',
+    item: { attr: 'env.ip' },
+    set: ['203.0.113.0/24', '2001:db8:bad::/48'],
+  },
+  validUntil: Date.parse('2026-12-01T00:00:00Z'),
+};
+
+const context = new Context({
+  grants: [memberReads, block],
+  env: { ip: '203.0.113.7' },
+  now: Date.now(),
+});
+engine.check(context, request); // false
+```
+
+  </Tab>
+</Tabs>
+
+The condition reads `env.ip`, so your code has to put the address in the request environment. A request with no `env.ip` is denied while the block is in force, because a `deny` whose condition cannot be read still applies. That is the safe side, but it means every caller must send the address.
+
+The same shape covers the other signals. One `any` condition blocks a region, an app build below a number, or a single account:
+
+```js
+condition: {
+  op: 'any',
+  of: [
+    { op: 'in', item: { attr: 'env.region' }, set: ['xx-north-1'] },
+    { op: 'lt', left: { attr: 'env.app_build' }, right: 412 },
+    { op: 'in', item: { attr: 'subject.id' }, set: ['bruno'] },
+  ],
+},
+```
+
+`validUntil` lifts the block without anyone remembering to. The instances see the grant through the store; if they cache capabilities, publish `Change::grants(scope)` from `strig-sync` after the write so the caches reload.
+
+```rust
+let hub = Hub::builder()
+    .transport(RedisTransport::new("redis://127.0.0.1/", "strig:changes")?)
+    .build();
+let _relay = hub.spawn_relay();
+hub.publish(Change::grants(Anchor::new("org", "acme"))).await?;
+```
+
+## Capabilities that follow the subscription plan
+
+Which features a customer gets depends on its plan, and the plan changes when billing says so. Put the plan on the resource, or on the subject, as an attribute, and write the rule as a condition. Here a member may export a report when the workspace is on a plan that includes it and has quota left.
+
+<Tabs>
+  <Tab label="Rust">
+
+```rust
+let export = Grant::allow(
+    "export-by-plan",
+    SubjectMatcher::role("member"),
+    "report.export",
+    TargetSelector::kind("workspace"),
+)
+.when(Condition::all([
+    Condition::is_in(
+        Operand::attr("resource.plan"),
+        Operand::lit(vec!["pro", "enterprise"]),
+    ),
+    Condition::lt(
+        Operand::attr("resource.exports_this_month"),
+        Operand::attr("resource.export_quota"),
+    ),
+]));
+```
+
+  </Tab>
+  <Tab label="Node">
+
+```js
+const exportByPlan = {
+  id: 'export-by-plan',
+  subject: { kind: 'role', id: 'member' },
+  permission: 'report.export',
+  target: { kind: 'workspace' },
+  effect: 'allow',
+  condition: {
+    op: 'all',
+    of: [
+      { op: 'in', item: { attr: 'resource.plan' }, set: ['pro', 'enterprise'] },
+      {
+        op: 'lt',
+        left: { attr: 'resource.exports_this_month' },
+        right: { attr: 'resource.export_quota' },
+      },
+    ],
+  },
+};
+```
+
+  </Tab>
+</Tabs>
+
+Two kinds of change follow. When a customer upgrades, your billing code updates the attribute it passes in, and Strig stores nothing. When the product decides that the `team` plan also exports, the list in the grant gets one more element, as a stored change. If capabilities are cached, `Change::new(ChangeKind::Custom, scope)` tells the caches that something outside the grants, such as a plan, moved.
+
+This is not a feature-flag system. Strig answers whether a subject may do something, from attributes you supply. It has no rollout by percentage, no A/B experiment, no targeting by cohort and no history of who flipped what. Keep a flag service for those. The two work side by side: pass the flag's value into the request as an attribute (`env.new_exports`) and let the grant read it, so the rollout stays in the flag tool and the access rule stays here.
+
+## One policy for many services, with evidence
+
+A compliance team owns the policy and a dozen services must follow it. Put the policy files in a git repository, so every change has a reviewer and a history, and point each `strig-server` at it:
+
+```toml
+[reload.git]
+url = "https://git.example.com/acme/authz-policy.git"
+reference = "main"
+path = "policy"
+poll_secs = 30
+workdir = "/var/lib/strig"
+```
+
+Each instance fetches the commit at `main` every 30 seconds, parses and builds the new policy, and swaps it only if it is valid. A broken commit leaves the old policy in force, and `strig_policy_last_reload_ok` goes to `0`, which is the metric to alert on.
+
+The git source runs the `git` program, so use the image variant with the `-git` tag. An S3 object works the same way with `[reload.s3]` (`bucket`, `key`, `region`, `poll_secs`), and a directory with `[policy] dir`. The [server runbook](https://github.com/The-Hades-Organization/Strig/blob/v1.0.1/docs/server.md) has the full configuration.
+
+Each decision says which policy decided it. The server stamps the SHA-256 hash of the policy and, if you set `[policy] version`, your label:
+
+```json
+{"decision":{"effect":"allow","policy_hash":"2f2cceb8b981…","policy_version":"2026.11.1", …}}
+```
+
+From the `standard` audit level up, the audit record of a decision carries the same pair, so an auditor can ask which policy allowed a payment on a given day. The hash is computed from the content, so two services that loaded the same text report the same hash. In your own process, the stamp is one call:
+
+```rust
+let spec: EngineSpec = serde_json::from_str(&policy_json)?;
+let engine = spec.stamped_builder(Some("2026.11.1"))?.build()?;
+// decision.policy_hash, decision.policy_version
+```
+
+Compliance rules often depend on the clock. `time_between` and `weekday_in` read the decision instant, in UTC or in the zone you name with `tz`:
+
+<Tabs>
+  <Tab label="Rust">
+
+```rust
+let adjust = Grant::allow(
+    "adjust-business-hours",
+    SubjectMatcher::role("accountant"),
+    "ledger.adjust",
+    TargetSelector::kind("ledger"),
+)
+.when(Condition::all([
+    Condition::weekday_in(["mon", "tue", "wed", "thu", "fri"])
+        .in_tz("America/Sao_Paulo"),
+    Condition::time_between("08:00", "18:00")
+        .in_tz("America/Sao_Paulo"),
+]));
+```
+
+  </Tab>
+  <Tab label="Node">
+
+```js
+const adjust = {
+  id: 'adjust-business-hours',
+  subject: { kind: 'role', id: 'accountant' },
+  permission: 'ledger.adjust',
+  target: { kind: 'ledger' },
+  effect: 'allow',
+  condition: {
+    op: 'all',
+    of: [
+      {
+        op: 'weekday_in',
+        days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+        tz: 'America/Sao_Paulo',
+      },
+      {
+        op: 'time_between',
+        from: '08:00',
+        until: '18:00',
+        tz: 'America/Sao_Paulo',
+      },
+    ],
+  },
+};
+```
+
+  </Tab>
+</Tabs>
+
+You must pass the instant (`Context::at` in Rust, `now` in Node). Without it these conditions cannot be read and the grant never allows.
+
+For rules that need two people, the pieces already exist and are data too. A change to the policy repository goes through the review your git host enforces. A change to grants can wait for an approver ([Approvals](/docs/approvals)), a temporary role can need a second person to grant it ([Temporary elevation](/docs/governance/elevation)), and one person can be kept from holding both halves of a duty ([Separation of duties](/docs/governance/separation-of-duties)).
+
+## Delegation that expires by itself
+
+Ana is on leave from 1 to 15 December and Caio covers her projects. Give Caio a grant with a validity window. The window includes its start and excludes its end, and the engine stops counting the grant at the end instant, so no job has to remove it.
+
+<Tabs>
+  <Tab label="Rust">
+
+```rust
+let covers = Grant::allow(
+    "caio-covers-ana",
+    SubjectMatcher::user("caio"),
+    "project.edit",
+    TargetSelector::exact("project", "p1"),
+)
+.valid_between(1_796_083_200_000, 1_797_292_800_000); // 2026-12-01 to 2026-12-15, UTC
+
+let context = Context::new(&grants).at(now_ms); // without at(), a grant with a window does not apply
+```
+
+  </Tab>
+  <Tab label="Node">
+
+```js
+const covers = {
+  id: 'caio-covers-ana',
+  subject: { kind: 'user', id: 'caio' },
+  permission: 'project.edit',
+  target: { kind: 'project', id: 'p1' },
+  effect: 'allow',
+  validFrom: Date.parse('2026-12-01T00:00:00Z'),
+  validUntil: Date.parse('2026-12-15T00:00:00Z'),
+};
+
+const context = new Context({ grants: [covers], now: Date.now() });
+```
+
+  </Tab>
+</Tabs>
+
+A relation tuple expires the same way. Here Caio is a `delegate` of `p1` until the same instant, and a grant that names the relation does the rest:
+
+```rust
+let tuple = Tuple::new(
+    ObjectRef::new("project", "p1"),
+    "delegate",
+    ObjectRef::new("user", "caio"),
+)
+.expires_at(1_797_292_800_000);
+```
+
+In Node the tuple is `{ object, relation, subject, expiresAt }`. When the delegation needs an approver, or has to end early on request, use [temporary elevation](/docs/governance/elevation): it creates the same time-limited grant and records who approved it.
+
+## Changing the formula of a decision
+
+At first a payment needs a manager. Later the rule becomes: a manager up to 5 000, and a director for any amount. This is an edit of the policy text, reviewed like any other change:
+
+```diff
+ grant staff-approve {
+   effect = allow
+   subject = role staff
+   permission = payment.approve
+   target = payment
+-  when = subject.title == "manager"
++  when = (subject.title == "manager" and resource.amount < 5000) or subject.title == "director"
+ }
+```
+
+Before you ship it, ask the engine what it changes. `strig diff before/ after/` compares two versions of the policy over the subjects and resources you list, and `strig.diff` does the same in Node:
+
+```js
+const before = strig.compile(beforeText, { file: 'before/pay.strig' });
+const after = strig.compile(afterText, { file: 'after/pay.strig' });
+const { changes } = strig.diff(before, after, { fixture }); // fixture lists subjects and resources
+```
+
+For Ana, a manager, and a payment of 9 000, the answer is `narrowed` (allow became deny). For Dora, a director, the same payment is `widened`. The reviewer sees who is affected before the commit merges. [Diff and lint](/docs/tools/diff-lint) and [Testing a policy](/docs/tools/testing) cover running both in CI.
+
+With `strig-server`, merging the commit is the deploy: the instances reload it within the poll interval. If your process embeds the engine, load the new spec, build a new `Engine` from it with `spec.build()` and swap the one your handlers hold.
+
+## Limits
+
+Some changes still need a release:
+
+- **A condition function of your own.** The built-in operators cover comparison, text, lists, network ranges and time. Logic they cannot express is a function that you register with `ConditionRegistry::register` in Rust or `hooks.conditions` in Node, and a policy can call it only after a version of your program that contains it is deployed.
+- **A permission nobody asks for.** A new permission in the catalog does nothing until some code calls `check` with its key. Granting access to a new action needs the code for the action.
+- **An attribute you do not send.** A condition on `env.region` decides from what your code puts in the request. If the code never sends a region, the condition cannot be read.
+- **A new version of the library.** A new operator, a new strategy or a new field in the JSON format arrives with a release of Strig, and a policy that uses it is refused by an older reader.
+- **Reload in an embedded engine.** `strig-server` reloads for you. If you embed the engine, watching the source and swapping the engine is your code.
+- **Roles in the write API.** The server's governance judge sees grants and tuples, not the roles kept in the store, so an invariant over stored roles is not enforced by that API.
