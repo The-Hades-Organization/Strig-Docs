@@ -22,7 +22,7 @@ let _follower = store.follow(hub.subscribe(), move || connect(&url), Duration::f
 
 `PgTables` picks the schema and the table prefix. Both are checked as plain identifiers, so a value from configuration cannot smuggle SQL.
 
-`migrate_with` is safe to run on every boot. It records each version in `<prefix>_migrations`, runs inside one transaction under an advisory lock, and only adds (`CREATE ... IF NOT EXISTS`): nothing drops or rewrites data.
+`migrate_with` is safe to run on every boot. It records each version in `<prefix>_migrations`, runs inside one transaction under an advisory lock, and only adds. It never drops or rewrites data.
 
 ## The engine reads a snapshot
 
@@ -59,7 +59,7 @@ For a write you made yourself, call `strig_postgres::notify(&tx, channel, &chang
 
 The trait is synchronous, so the store owns a connection on its own thread and each call blocks for one round trip. Call it from `spawn_blocking` inside async code. A call that does not answer in 10 seconds is a `PendingError::Store`, and the request is refused.
 
-Recertification campaigns use `PgRecertStore` (migration 5 adds `strig_recert`); see [Recertification](/docs/governance/recertification). Shared exclusive leases use `PgExclusiveStore` (migration 4); see [Exclusive resources](/docs/storage/exclusive-store).
+Recertification campaigns use `PgRecertStore` (migration 5 adds `strig_recert`); see [Recertification](/docs/governance/recertification). Shared exclusive leases use `PgExclusiveStore` (migration 4); see [Exclusive resources](/docs/storage/exclusive-store). Migration 6 adds the `caveat` and `expires_at` columns that hold the `with`, `when` and `until` clauses of a tuple.
 
 ## Run the tests against a real database
 

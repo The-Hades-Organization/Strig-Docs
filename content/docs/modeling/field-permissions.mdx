@@ -5,7 +5,7 @@ description: Let a grant cover some fields of a resource, ask which fields a sub
 
 <VersionBadge version="0.9.0" />
 
-A grant can name the fields of the resource it covers: "`document.edit` only on `title` and `body`". A grant without fields covers the whole resource, exactly as before.
+A grant can name the fields of the resource it covers, such as `document.edit` only on `title` and `body`. A grant without fields covers the whole resource.
 
 ## The decision, field by field
 
@@ -84,6 +84,6 @@ Listings (`list`) and `who_can` answer for the whole resource: a field-restricte
 
 ## Governance and older readers
 
-- `NoEscalation` refuses to hand out a field the actor does not hold, and a whole-resource grant to someone who holds only some fields. `CatalogConformance` validates the fields against the catalog. See [Governance](/docs/approvals).
+- `NoEscalation` refuses to hand out a field the actor does not hold, and a whole-resource grant to someone who holds only some fields. `CatalogConformance` validates the fields against the catalog.
 - A policy that uses fields exports `"schema": 4`, so a reader of an older schema refuses it instead of reading a field-restricted grant as a whole-resource one.
 - Capabilities that carry field-restricted grants are sent in two forms: `grants` for older readers (which never see a restricted `allow` and read a restricted `deny` as whole) and `withFields` with the real ones. An older client fails closed.

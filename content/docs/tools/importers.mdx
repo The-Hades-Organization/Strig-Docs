@@ -30,7 +30,7 @@ strig import casbin model.conf policy.csv -o ./policy
 ```
 
 ```text title="Output"
-wrote policy/policy.strig
+wrote ./policy/policy.strig
 converted:
   2 policy lines (`p`)
   2 grants
@@ -42,6 +42,7 @@ converted:
 language blocks
 
 target_kinds = [object]
+strategy = most_specific
 
 permission object.read {
   targets = [object]

@@ -83,7 +83,7 @@ Read it from the top:
 
 - `role editor inherits viewer` makes an editor hold everything a viewer does. The heading and the later `role viewer` can come in any order.
 - Under `role viewer`, the lines say what a viewer may do: in `org:acme`, allow `project.view` on `project`, as the grant `g-view`. Under `role editor`, `g-edit` allows `document.edit` and carries a `when` that reads Ana's `dept` attribute.
-- Under `anyone`, `g-seal` denies `document.edit` on the folder `legal` inside Apollo. The folder is a closer step to the document than the project, so under `most_specific` it decides.
+- Under `anyone`, `g-seal` denies `document.edit` on the folder `legal` inside Apollo. The deny wins under the default `deny_overrides`, and under `most_specific` too, because the folder is a closer step to the document than the project.
 - Each `subject` heading holds a person's roles, attributes and principals. Ana is an editor in Apollo. Carla is a viewer in Apollo for 2026 only, with dates in UTC.
 - `catalog` lists the kinds and the permissions. `document.edit` is never held without `document.view`, through `depends_on`, and the comment indented under it belongs to that line.
 - `engine` sets the depth limit of a relation check, and `governance` lists the invariants, rules that governance checks every later change to the grants against.

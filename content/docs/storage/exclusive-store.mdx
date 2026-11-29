@@ -16,7 +16,7 @@ let second = registry.acquire_checked(&engine, &ctx, &bob, &document, Terms::new
 assert!(matches!(second, Acquisition::Preempted { .. }));
 ```
 
-Ana holds the document for 60 seconds. Bob asks with priority 9 and holds `exclusive.preempt`, so he takes it. Without that permission the answer would be a refusal, however high the priority.
+Ana holds the document for 60 seconds. Bob asks with priority 9 and holds `exclusive.preempt`, so he takes it. Without that permission the answer is `Acquisition::Busy`, however high the priority.
 
 ## Across processes
 
