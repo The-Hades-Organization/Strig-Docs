@@ -4,7 +4,7 @@ import { PageMenu } from './PageMenu';
 import { Search } from './Search';
 import { ThemeToggle } from './ThemeToggle';
 
-// Brand, the Docs link, and the tools: the Pages menu (when a page tree is
+// Brand, the Docs link, and the tools: the Menu (when a page tree is
 // given), search and the theme toggle.
 export function Header({ pages }: { pages?: ReactNode }) {
   return (

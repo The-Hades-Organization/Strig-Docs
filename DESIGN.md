@@ -201,6 +201,15 @@ no invented testimonials, numbers or logos. One icon set.
   sheet moves focus to its handle when a Run or chip opens it, and Escape closes it and returns focus to that
   Run or chip. The theme toggle is 44px everywhere, landing header included (it was 36px there).
 
+- 2026-11-29 — Doc navigation by category, the owner's call (Q1–Q4 answered "as proposed"): eight category tabs
+  under the header and, from 64rem, a 15rem sidebar with the active category's pages, so no page sits behind a
+  menu. This **reverses** the 2025-11-25 decision that moved the page tree into a header Pages menu: the menu
+  is now "Menu", shown only below 64rem. Breadcrumb and previous/next stay inside the category. Short sidebar
+  labels replace search-style titles for the tutorials and comparisons; a folder with no page of its own that
+  is named as its category (Modeling, Guides, Governance, Operations, Integrations) hoists its pages instead of
+  repeating the name. The per-section icons by URL are gone; the icon belongs to the category. The 404 shows
+  the tabs with none marked.
+
 ## Open questions
 
 - Tabs on the boards have no arrow-key navigation or roving tabindex drawn (the site's Tabs component has it).
@@ -272,10 +281,14 @@ the syntaxes and the strengths get more room, install and exits are quick stops.
 A route no page claims renders `src/pages/404.tsx`: a headline, two actions and a deny seal. The
 static build writes it to `404.html` and the server answers it with status 404.
 
-Every documentation page has the same frame: the header, a row of section tabs with an icon each
-(the sharp set from the design system, one per top-level section), then three columns: the page tree on the left, one prose
-column, and the table of contents on the right. Folded below 64rem: the toc is dropped; below 48rem
-the tree moves into the header menu. Tabs and body share one width (`--w-doc`). A page may open with a seal as its verdict.
+Every documentation page has the same frame: the header, a row of eight category tabs with an icon each
+(Get started, Modeling, Guides, Integrations, Governance, Operations, Compare, Reference; the sharp set from the
+design system), then three columns: the sidebar with the pages of the active category on the left (15rem, from
+64rem up, pinned under the bar, scrolling on its own), one prose column with a breadcrumb above the title and
+previous/next at its foot (both inside the category), and the bench or syntax panel on the right. Categories
+are a presentation layer in `src/lib/categories.ts`; the page tree and the URLs are the content folders. A
+build fails if a page belongs to no category. Below 64rem the sidebar is gone and the header's Menu button
+opens every category, the reader's own open with its pages; below 48rem the tabs also leave the bar. Tabs and body share one width (`--w-doc`). A page may open with a seal as its verdict.
 
 The pages about the policy language add a **syntax panel**: the same policy in Blocks, Rules and
 Actors, takes the right column (28rem) in place of the toc. From 80rem up it is pinned below the header and
@@ -309,7 +322,7 @@ Radii are 4 (inline code, kbd), 8 (controls, callouts), 14 (cards, code blocks, 
 - **Tabs**: Inter capitals, an accent underline on the active tab, arrow-key navigation.
 - **Search**: a native dialog over the static index; opens with Ctrl+K, closes with Esc, returns
   focus to the button that opened it.
-- **Sidebar, table of contents (kept in the design system, unused by the doc layout), breadcrumbs, pager, card link, kbd, version badge, table.**
+- **Sidebar (category pages), breadcrumbs, pager, phone menu, table of contents (kept in the design system, unused by the doc layout), card link, kbd, version badge, table.**
 
 Browser surfaces are themed too: accent selection, accent caret, thin scrollbars in the border colour,
 a 2 px accent focus ring with an offset, tabular figures. Motion uses `cubic-bezier(.16, 1, .3, 1)` at
