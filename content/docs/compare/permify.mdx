@@ -1,0 +1,166 @@
+---
+title: "Strig vs Permify: embedded engine or Zanzibar-style service"
+description: Strig and Permify compared on models, deployment, consistency, SDKs, change feed and license, with when to pick each and a Permify schema translated to Strig.
+---
+
+Checked on 2026-11-29. Statements about Permify link to its [documentation](https://fusionauth.io/permify-docs/) or its [repository](https://github.com/Permify/permify). The docs now live on fusionauth.io, and docs.permify.co redirects there.
+
+## Who maintains Permify
+
+The README of the repository says "Permify has been acquired by FusionAuth!", and the repository description reads "Permify is now part of FusionAuth" ([repository](https://github.com/Permify/permify)). The latest release on the releases page is v1.7.6, from 5 November 2026 ([releases](https://github.com/Permify/permify/releases)). The README calls the self-hosted edition Permify Community Edition and says it is community supported only, without some premium features such as observability dashboards and data synchronization. The sources read do not give the date of the acquisition.
+
+## When to choose which
+
+**Choose Permify when**
+
+- You want one authorization service that many applications, in many languages, call over the network. It serves REST on port 3476 and gRPC on port 3478 ([README](https://github.com/Permify/permify)).
+- Your data is mostly relationships and you want the lookup queries of a Zanzibar-style system: Check, LookupEntity ("Which resources can user:X do action Y?"), LookupSubject and SubjectPermission ([Check](https://proxy-docs.permify.co/api-reference/permission/check-api.md), [LookupEntity](https://proxy-docs.permify.co/api-reference/permission/lookup-entity.md)).
+- You want a service that owns the tuples in PostgreSQL, with snap tokens to ask for a result at least as fresh as an earlier one ([snap tokens](https://proxy-docs.permify.co/operations/snap-tokens.md)), its own cache ([cache](https://proxy-docs.permify.co/operations/cache.md)) and tracing exporters ([tracing](https://proxy-docs.permify.co/operations/tracing.md)).
+- You can accept the AGPL-3.0 license. The docs send licensed users to FusionAuth for support and everyone else to GitHub issues ([license](https://raw.githubusercontent.com/Permify/permify/master/LICENSE), [docs](https://fusionauth.io/permify-docs/)).
+
+**Choose Strig when**
+
+- You want the decision inside your process, with no network hop and no service to operate. The engine does no IO.
+- You want roles, conditions on `subject.*`, `resource.*` and `env.*`, and relations in one policy, with deny as an answer and a verdict that names the grant that decided.
+- You need governed changes: invariants, impact reports, approvals and a hash-chained audit trail ([impact](/docs/governance/impact), [approvals](/docs/approvals), [audit](/docs/audit)).
+- You want a permissive license (MIT) so you can embed the library in a closed product.
+
+## Feature table
+
+| | Permify | Strig |
+| --- | --- | --- |
+| Models | "compatible with RBAC, ReBAC and ABAC", inspired by Google's authorization system ([docs](https://fusionauth.io/permify-docs/)) | RBAC, ABAC, ReBAC in one policy |
+| Shape | Open-source authorization service; Docker, Kubernetes, Helm and other installs ([installation](https://proxy-docs.permify.co/setting-up/installation/intro.md)) | Embedded library; `strig-server` as an HTTP option |
+| Rules are written in | A schema language with `entity`, `relation`, `permission`, `attribute` and `rule`; rules are CEL-based ([modeling](https://fusionauth.io/permify-docs/getting-started/modeling)) | The policy language (three syntaxes) or JSON; conditions are Strig expressions, not CEL |
+| Storage | In memory, or PostgreSQL 13.8+ for production ([database](https://proxy-docs.permify.co/setting-up/installation/database.md)); MySQL is not mentioned on that page | The engine takes the grants and tuples you load; [Postgres storage](/docs/storage/postgres) is one place to keep them |
+| Consistency | Snap token in the Check request; without one, the latest transaction is used ([snap tokens](https://proxy-docs.permify.co/operations/snap-tokens.md)) | The decision reads the policy and tuples loaded in the process |
+| Reverse queries | LookupEntity, LookupSubject, SubjectPermission | `list` and `who_can` on the engine |
+| Change feed | Watch API, gRPC only, PostgreSQL only, with `track_commit_timestamp` on ([watch](https://proxy-docs.permify.co/api-reference/watch/watch-changes.md)) | `strig-sync` publishes changes to clients ([web frameworks](/docs/web-frameworks)) |
+| Audit | Tracing exporters are documented; no audit log was found in the pages read | Hash-chained records, verifiable by a third party ([audit](/docs/audit)) |
+| SDKs | The repository has `sdk` folders for Go, Java, JavaScript, Python and TypeScript, described as sample usages ([sdk](https://github.com/Permify/permify/tree/master/sdk)) | Rust, JavaScript; experimental Python, Go, JVM |
+| License | AGPL-3.0 ([LICENSE](https://raw.githubusercontent.com/Permify/permify/master/LICENSE)) | MIT |
+
+A cell that says something was not found describes the pages read on 2026-11-29. The feature may still exist.
+
+## Migrating from Permify
+
+Strig has no Permify importer, so this is a hand translation. The Permify schema below uses constructs from its docs: `relation`, `permission`, `attribute`, a `rule` and a permission that reads a relation of a related entity (`org.member`) ([modeling](https://fusionauth.io/permify-docs/getting-started/modeling), [hierarchies](https://proxy-docs.permify.co/modeling-guides/rebac/hierarchies.md)). It was written for this page and was not run on Permify.
+
+```text title="schema.perm"
+entity user {}
+
+entity organization {
+  relation member @user
+}
+
+entity document {
+  relation org @organization
+  relation owner @user
+  attribute is_public boolean
+  attribute ip_range string[]
+
+  permission view = is_public or owner or org.member
+  permission edit = owner and check_ip_range(ip_range)
+}
+
+rule check_ip_range(ip_range string[]) {
+  context.data.ip in ip_range
+}
+```
+
+The mapping:
+
+- An `entity` becomes a kind in `target_kinds`. A `permission` becomes a `permission` of the catalog.
+- A `relation @user` becomes a `relation` with `rewrite = this`, and the tuples go in a `tuples` block.
+- `org.member` becomes a relation with the rewrite `org->member`: follow the `org` tuple, then `member`.
+- Each `or` branch of a permission becomes one `allow` grant. An `and` becomes one grant that has the relation as its subject and the other half in `when`.
+- An `attribute` becomes `resource.<name>`. The rule, which reads request data in `context`, becomes a condition on `env.<name>`. The condition `ip in ip_range` is `ip_in` in Strig. You rewrite each CEL rule by hand.
+
+```blocks title="document.strig"
+language blocks
+
+target_kinds = [document, organization]
+max_depth = 4
+
+permission document.view {
+  targets = [document]
+}
+
+permission document.edit {
+  targets = [document]
+}
+
+// permission view = is_public or owner or org.member
+grant g-view-owner {
+  effect = allow
+  subject = relation owner
+  permission = document.view
+  target = document
+}
+
+grant g-view-member {
+  effect = allow
+  subject = relation org_member
+  permission = document.view
+  target = document
+}
+
+grant g-view-public {
+  effect = allow
+  subject = anyone
+  permission = document.view
+  target = document
+  when = resource.is_public == true
+}
+
+// permission edit = owner and check_ip_range(ip_range)
+grant g-edit {
+  effect = allow
+  subject = relation owner
+  permission = document.edit
+  target = document
+  when = env.ip ip_in resource.ip_range
+}
+
+relation document#org {
+  rewrite = this
+}
+
+relation document#org_member {
+  rewrite = org->member
+}
+
+relation document#owner {
+  rewrite = this
+}
+
+relation organization#member {
+  rewrite = this
+}
+
+tuples {
+  organization:acme#member@user:ana
+  document:d1#org@organization:acme
+  document:d1#owner@user:bob
+}
+```
+
+This source compiles on Strig 1.0.1 (`strig.compile` of the npm package, which also reports it as already formatted). Seven check cases, run with `strig.runTests`, give the answers you would expect from the schema:
+
+| Case | Answer |
+| --- | --- |
+| `bob`, the owner, views `document:d1` | allow, grant `g-view-owner` |
+| `ana`, a member of `acme`, views `document:d1` | allow, grant `g-view-member` |
+| `eve` views `document:d1` | deny, no applicable grant |
+| `eve` views a document with `is_public = true` | allow, grant `g-view-public` |
+| `bob` edits from `10.1.2.3` with `ip_range = ["10.0.0.0/8"]` | allow, grant `g-edit` |
+| `bob` edits from `192.168.0.1` with the same range | deny |
+| `ana` edits from `10.1.2.3` | deny |
+
+If an attribute is missing, the condition cannot be evaluated and an `allow` does not apply, so a document without `is_public` is not public. Before you switch, record the answers Permify gives for real requests and turn them into `strig test` cases ([testing](/docs/tools/testing)), the same way as in [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga).
+
+What does not carry over: the network API, snap tokens and the Watch stream. In Strig your application loads the tuples, so it is responsible for keeping them current in the process that decides.
+
+## See also
+
+[Alternatives and comparison](/docs/compare) · [Strig vs OpenFGA](/docs/compare/openfga) · [Policy language](/docs/policy-language)
