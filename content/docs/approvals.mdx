@@ -7,7 +7,7 @@ description: Keep a change to the grants as a pending request until another acto
 
 A change the policy marks as needing approval does not apply on the spot. It waits as a **pending request**, and another actor approves or refuses it. The policy is per kind of change and names who approves.
 
-The kinds are `add`, `remove`, `assign_role` and `revoke_role`. A kind with no rule applies at once, as it always did, so a governance nobody wraps in `Approvals` behaves as before.
+The kinds are `add`, `remove`, `assign_role` and `revoke_role`. A kind with no rule applies at once, as it always did, so a governance nobody wraps in `Approvals` applies every change at once.
 
 ## How a request lives
 
@@ -51,7 +51,7 @@ What a call answers:
 | Call | Answer |
 | --- | --- |
 | `propose` | `{ ok: true, applied: true, grants }` when the kind needs no approval and the change went through. `{ ok: true, applied: false, request }` when it waits. `{ ok: false, code: 'REFUSED', violations }` when the invariants refused it. |
-| `approve`, `reject` | `{ ok: true, request, grants? }` when decided. `REFUSED` when the approver is the author, lacks the permission, or the invariants now refuse; the request stays pending. `EXPIRED` when its time came; the request is closed. `NOT_PENDING` when it was already decided. |
+| `approve`, `reject` | `{ ok: true, request, grants?, roleDelta? }` when decided. `REFUSED` when the approver is the author, lacks the permission, or the invariants now refuse; the request stays pending. `EXPIRED` when its time came; the request is closed. `NOT_PENDING` when it was already decided. |
 | `expire` | `{ ok: true, expired }` with the requests it closed. |
 
 `persist` is where you save what the approval produced, the grants and, for a role change, the subject. A throw there leaves the request pending, so a failed write never leaves a request marked approved over grants you did not store.
@@ -76,6 +76,15 @@ await store.approvePending(flow, 'req-1', caio);
 
 A file without a `pending` list reads as before, and the store version stays 1. If several processes or versions share one store file, upgrade all of them before the first request is proposed.
 
+### Role changes
+
+A request keeps the actor and the target of a role change as they were when it was proposed. To judge the change against the roles they hold now, pass them as `subjects` to `approve` or `reject`. The answer then carries `roleDelta`, the role given or taken, to apply over the roles you store. Without `subjects`, an approval of a role change is refused with the violation `current_subject`. A change to grants does not need them.
+
+```js title="JavaScript"
+const done = await flow.approve('req-3', caio, grants, { subjects: [ana, bruno] });
+// done.roleDelta: { subjectKind, subjectId, role, assigned }
+```
+
 ## In Rust
 
 ```rust title="Rust"
@@ -84,7 +93,7 @@ let policy = ApprovalPolicy::new()
     .require(MutationKind::AssignRole, "org.approve", org_resource);
 let store = MemoryPendingStore::new();
 let flow = Approvals::new(&governance, &policy, &store);
-let review = Review { engine: &engine, current: &current, tuples: None, now, meta: &request_meta };
+let review = Review::new(&engine, &current, now, &request_meta);
 
 // Ana proposes; the invariants judge it and, if they accept, it is kept (expires in an hour).
 let Proposed::Pending(request) = flow.propose(&review, &ana, &Mutation::Add(grant), "req-1", Some(now + 3_600_000))? else {
@@ -97,6 +106,17 @@ let approved = flow.approve(&review, &caio, &request.id)?;
 ```
 
 An approver who is the author, lacks the permission, or meets invariants that now refuse gets `ApprovalError::Refused`, and the request stays pending. `reject(&review, &caio, id, "reason")` closes it with a reason. `expire_due(now, &meta)` closes the requests whose expiry came, and approving a due request closes it too.
+
+A role change needs `Approvals::with_subjects`, which takes a `SubjectSource`: any `Fn(&Subject) -> Result<Subject, String>` that reads a subject as it stands now. The approval judges the actor and the target with what it returns, and `Approved::role_delta` is the `RoleDelta` to apply over the roles you store. Without a source the approval is refused with the violation `current_subject`, and so is a source that fails or answers for another id.
+
+```rust title="Rust"
+let source = |subject: &Subject| -> Result<Subject, String> { users.load(subject) };
+let flow = Approvals::new(&governance, &policy, &store).with_subjects(&source);
+let approved = flow.approve(&review, &caio, "req-2")?;
+if let Some(delta) = &approved.role_delta {
+    // delta.assigned, delta.role, delta.subject_id
+}
+```
 
 The crate keeps no clock and no database: pass the instant, and serialise approvals of one request when several processes share a store. Requests live behind the `PendingStore` trait, with `MemoryPendingStore` in memory.
 

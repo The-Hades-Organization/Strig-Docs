@@ -28,13 +28,13 @@ It does not authenticate anyone. It takes the subject you give it as already est
 | Node, Bun, browser | `npm install @the-hades-organization/strig` | stable |
 | Python | `pip install strig-auth` (`import strig`) | experimental |
 | Go | `go get github.com/The-Hades-Organization/Strig/bindings/go@latest` | experimental |
-| Java, Kotlin | `io.github.the-hades-organization:strig` | experimental |
+| Java, Kotlin | `io.github.the-hades-organization:strig`, built from `bindings/jvm` until it reaches Maven Central | experimental |
 
 [Getting started](/docs/getting-started) has the install snippets with versions, and [Upgrading](/docs/upgrading) says what changed between them.
 
 ## The model in one paragraph
 
-A catalog lists dotted permission keys (`project.edit`) and the kinds of target each accepts. A resource is a path of steps from the most specific to the broadest (`project:p1/org:acme`). A subject has an id, roles (optionally scoped to a step), principals and attributes. A grant says who (a user, a role, a principal, a relation or anyone), which permission, on which target, allow or deny, with an optional scope and condition. The engine collects the grants that apply to the request and a strategy picks the deciding one. The default strategy lets the grant closest to the resource decide, and a deny wins on the same step. With no applicable grant the answer is deny. A condition or relation that cannot be evaluated never opens access. See [Concepts](/docs/concepts).
+A catalog lists dotted permission keys (`project.edit`) and the kinds of target each accepts. A resource is a path of steps from the most specific to the broadest (`project:p1/org:acme`). A subject has an id, roles (optionally scoped to a step), principals and attributes. A grant says who (a user, a role, a principal, a relation or anyone), which permission, on which target, allow or deny, with an optional scope and condition. The engine collects the grants that apply to the request and a strategy picks the deciding one. The default strategy, `deny_overrides`, lets any applicable deny win, at any step. With no applicable grant the answer is deny. A condition or relation that cannot be evaluated never opens access. See [Concepts](/docs/concepts).
 
 ## A minimal example
 
@@ -178,4 +178,6 @@ try (Engine engine = new Engine(spec); Context ctx = engine.newContext(Map.of("g
 - [Getting started](/docs/getting-started), [Concepts](/docs/concepts) and [JavaScript](/docs/javascript).
 - [Change policies at runtime](/docs/operations/runtime-policy-changes): what is data, what is code, and how a change reaches running instances.
 - [Reference](/docs/reference) for the Rust API, and [docs.rs](https://docs.rs/strig).
+- [`docs/agents`](https://github.com/The-Hades-Organization/Strig/tree/main/docs/agents) in the repository: five tested recipes from question to code (multi-tenant, document sharing, admin per organization, temporary access, deny overrides).
+- [`packages/strig-mcp`](https://github.com/The-Hades-Organization/Strig/tree/main/packages/strig-mcp): an MCP server that answers `check`, `explain`, `why_not` and `lint` from a policy file.
 - [Security](/docs/security) for reporting a vulnerability.

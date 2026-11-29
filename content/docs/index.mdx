@@ -5,7 +5,7 @@ description: What the Strig authorization library decides, how it reaches a verd
 
 Strig, an authorization library and policy engine, answers one question: may this subject do this to this resource? Strig was previously named Themis.
 
-You write a policy. You ask questions. Each answer is a verdict and the grant that produced it. The examples on this page run against Strig 0.10.
+You write a policy. You ask questions. Each answer is a verdict and the grant that produced it. The examples on this page ran against Strig 1.0.2.
 
 <BenchRef>The policy, `documents.strig`, is in the bench beside this text.</BenchRef>
 
@@ -14,7 +14,7 @@ You write a policy. You ask questions. Each answer is a verdict and the grant th
 | Question | Verdict | Why |
 | --- | --- | --- |
 | <CellPick case="plans">A document in Apollo's `plans` folder</CellPick> | <VerdictTag verdict="allow" /> | `g-edit` gives editors the permission on the project. |
-| <CellPick case="legal">A document in Apollo's `legal` folder</CellPick> | <VerdictTag verdict="deny" /> | `g-seal` sits on the folder, a step closer to the document than the project, so it decides. |
+| <CellPick case="legal">A document in Apollo's `legal` folder</CellPick> | <VerdictTag verdict="deny" /> | `g-seal` denies editors on the folder, and a `deny` wins over the `allow` of `g-edit`. |
 | <CellPick case="zephyr">A document in Zephyr</CellPick> | <VerdictTag verdict="deny" /> | Bruno has no role in Zephyr, so no grant applies. |
 
 Bruno can still read the `legal` folder: `g-view` allows `document.view`, and an editor inherits the viewer role.
@@ -35,7 +35,7 @@ Five things make up every decision.
 
 **Grant.** An `allow` or a `deny` for a subject, a permission and a target, optionally limited by scope, a condition or a validity window.
 
-**Decision.** The engine collects the grants that apply along the resource path, then picks one. The default strategy, `most_specific`, lets the grant on the closest step decide, and a `deny` beats an `allow` on the same step. That is why `g-seal` overrides `g-edit` above. The other strategies (`deny_overrides`, `permit_overrides`, `first_applicable`) are one line in the policy.
+**Decision.** The engine collects the grants that apply along the resource path, then picks one. The default strategy, `deny_overrides`, lets any applicable `deny` win, at any step. That is why `g-seal` overrides `g-edit` above. The other strategies (`most_specific`, `permit_overrides`, `first_applicable`) are one line in the policy.
 
 The decision names the grant that settled it, so "why was this denied?" has an answer without reading code.
 
@@ -104,7 +104,7 @@ The core does no IO, needs no async runtime and compiles to WebAssembly. Everyth
 | Decisions in Node or Bun, native or WebAssembly | `@the-hades-organization/strig` |
 | Decisions in the browser, from the same engine | the WebAssembly build of the same package |
 | Decisions from Python, Go or Java | [`strig-auth`](/docs/integrations/python), [the Go module](/docs/integrations/go), [the JVM artifact](/docs/integrations/jvm) |
-| Decisions for services that do not embed the engine | `strig-server`, an HTTP server with a Rust client that denies when it gets no answer ([guide](/docs/integrations/server)) |
+| Decisions for services that do not embed the engine | `strig-server`, an HTTP server with a Rust client that denies when it gets no answer, also shipped as a binary and a container image ([guide](/docs/integrations/server)) |
 | Grants kept in Postgres or Redis | [`strig-postgres` and `strig-redis`](/docs/storage/postgres) |
 | Permission changes pushed to clients as they happen | `strig-sync`, with Redis or Postgres between instances, and `strig-axum` for SSE and WebSocket |
 | A policy checked while your crate compiles | `strig-macros`: `policy!` and `include_policy!` |
@@ -121,13 +121,13 @@ On top of the decision, Strig covers how permissions change:
 
 ## When to use it, and when not
 
-Use Strig when permissions depend on where a resource sits (an organization, a project, a folder), when a deny should be a first-class answer, or when you need to explain a decision or audit a change after the fact.
+Use Strig when permissions depend on where a resource sits (an organization, a project, a folder), when a deny has to be an answer of its own, or when you need to explain a decision or audit a change after the fact.
 
 Skip it when the check is a single flag on a user and will stay one. A column is simpler.
 
-Two limits to know before you start:
+Two things to know before you start:
 
-- **Stable from 1.0, not yet released.** The current release is 0.10, where a minor version can still break the API. From 1.0, a breaking change to the Rust engine, the JSON spec, the policy language, the audit format or the npm package takes a new major version, with a deprecation window first. The Python, Go and Java and Kotlin packages, the Wasm ABI and the command-line tools are experimental: no semver guarantee until the versioning policy says otherwise. [Upgrading](/docs/upgrading) lists exactly what that covers.
+- **What is stable.** Strig is at 1.0. A breaking change to the Rust engine, the JSON spec, the policy language, the audit format or the npm package takes a new major version, with a deprecation window first. The Python, Go and Java and Kotlin packages, the Wasm ABI and the command-line tools are experimental: no semver guarantee until the versioning policy says otherwise. [Upgrading](/docs/upgrading) lists exactly what that covers.
 - **The client does not guard anything.** `PermissionClient` decides locally for the interface. The server still decides on every operation.
 
 ## Where to next

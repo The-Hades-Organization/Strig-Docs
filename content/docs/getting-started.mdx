@@ -31,17 +31,19 @@ pip install strig-auth
   <Tab label="Go">
 
 ```text title="Terminal"
-go get github.com/The-Hades-Organization/Strig/bindings/go@v0.10.0
+go get github.com/The-Hades-Organization/Strig/bindings/go@v1.0.2
 ```
 
   </Tab>
   <Tab label="Java">
 
+Maven Central does not have the artifact yet. Build the jar from the repository (`sh bindings/scripts/build-wasi.sh jvm && cd bindings/jvm && mvn verify`), then depend on it by these coordinates:
+
 ```xml title="pom.xml"
 <dependency>
   <groupId>io.github.the-hades-organization</groupId>
   <artifactId>strig</artifactId>
-  <version>0.10.0</version>
+  <version>1.0.2</version>
 </dependency>
 ```
 
@@ -56,7 +58,7 @@ go get github.com/The-Hades-Organization/Strig/bindings/go@v0.10.0
 | Go | 1.22 or later; no cgo |
 | Java, Kotlin | 17 or later; no native code |
 
-All five run the same engine and read the same policy file. The examples on this page run against Strig 0.10 in Rust and Node; [Python](/docs/integrations/python), [Go](/docs/integrations/go) and [Java](/docs/integrations/jvm) have their own pages.
+All five run the same engine and read the same policy file. The examples on this page ran against Strig 1.0.2 in Rust and Node; [Python](/docs/integrations/python), [Go](/docs/integrations/go) and [Java](/docs/integrations/jvm) have their own pages.
 
 ## Write the smallest useful policy
 
@@ -120,7 +122,7 @@ cargo run -- document.edit
     "grant_id": "g-edit",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-edit"
@@ -169,7 +171,7 @@ node ask.mjs document.edit
     "kind": "grant",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   }
 }
 ```
@@ -186,7 +188,7 @@ node ask.mjs document.edit
 | `effect` | The verdict: `allow` or `deny`. |
 | `reason.kind` | Why: `grant` here. Other values appear below. |
 | `reason.grant_id` | The grant that decided. Node spells it `grantId`. |
-| `reason.strategy` | The rule that picked it: `most_specific`, the default. |
+| `reason.strategy` | The rule that picked it: `deny_overrides`, the default. |
 | `matched` | Every grant that applied to the question, in source order. |
 
 `document.view` was not asked, but `document.edit` depends on it, and Ana holds it through `g-view`: she is an editor, and an editor is a viewer.
@@ -212,7 +214,7 @@ Run the same question again.
     "grant_id": "g-freeze",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   },
   "matched": [
     "g-edit",
@@ -236,7 +238,7 @@ Run the same question again.
     "kind": "grant",
     "permission": "document.edit",
     "rank": 1,
-    "strategy": "most_specific"
+    "strategy": "deny_overrides"
   }
 }
 ```
@@ -246,11 +248,11 @@ Run the same question again.
 
 <Seal verdict="deny" reason="Denied by g-freeze." />
 
-Both grants applied, on the same step of the path. With `most_specific`, a `deny` wins there. Viewing is untouched: `cargo run -- document.view` still answers `allow`, by `g-view`.
+Both grants applied. Under `deny_overrides`, the default, an applicable `deny` wins at any step of the path. Viewing is untouched: `cargo run -- document.view` still answers `allow`, by `g-view`.
 
 ## See it fail closed
 
-Ask for a permission the catalog does not declare. Remove `g-freeze` first, so the question stands on its own.
+Ask for a permission the catalog does not declare.
 
 ```text title="Terminal"
 cargo run -- document.delete
@@ -265,7 +267,7 @@ cargo run -- document.delete
 }
 ```
 
-Now make `g-edit` depend on something the engine cannot see. Replace its line with this one, and ask for `document.edit` again. Ana has no `mfa` attribute.
+Now make `g-edit` depend on something the engine cannot see. Remove `g-freeze`, replace the `g-edit` line with this one, and ask for `document.edit` again. Ana has no `mfa` attribute.
 
 ```rules title="policy.strig"
 g-edit: allow role editor to document.edit on project in org:acme when subject.mfa == true
@@ -278,7 +280,7 @@ g-edit: allow role editor to document.edit on project in org:acme when subject.m
     "kind": "no_applicable_grant"
   },
   "warnings": [
-    "grant g-edit: atributo ausente: subject.mfa"
+    "grant g-edit: missing attribute: subject.mfa"
   ]
 }
 ```
@@ -286,7 +288,7 @@ g-edit: allow role editor to document.edit on project in org:acme when subject.m
 A condition the engine cannot evaluate never opens access. The `allow` is dropped, nothing else applies, and the answer is `deny` with the cause in `warnings`.
 
 <Callout kind="note">
-  The text of a warning is in Portuguese. Branch on `reason.kind`, not on the warning text.
+  The wording of a warning can change between releases. Branch on `reason.kind`, not on the warning text.
 </Callout>
 
 Rust and Node print the same for these two.
