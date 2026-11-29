@@ -1,0 +1,43 @@
+---
+title: "Strig vs Gatehouse: Rust authorization libraries compared"
+description: Strig and Gatehouse compared. Both embed in a Rust service; Gatehouse policies are Rust code, Strig policies are a language. When to pick each.
+---
+
+Checked on 2026-11-29. Statements about Gatehouse link to its [docs.rs page](https://docs.rs/gatehouse/latest/gatehouse/), its [repository](https://github.com/thepartly/gatehouse) or its [crates.io entry](https://crates.io/crates/gatehouse).
+
+## When to choose which
+
+**Choose Gatehouse when**
+
+- You are in Rust only and want policies as code. The README says "There is no policy language, server or sidecar" ([repository](https://github.com/thepartly/gatehouse)); policies are built with `PolicyBuilder` or by implementing the `Policy` trait ([docs.rs](https://docs.rs/gatehouse/latest/gatehouse/)).
+- You want your own data loaded per request through a `FactSource`, with the library storing nothing ([repository](https://github.com/thepartly/gatehouse)).
+- You want a small dependency: the crate describes itself as "an in-process authorization engine for Rust with composable policies and request-scoped fact loading" ([crates.io](https://crates.io/api/v1/crates/gatehouse)).
+
+**Choose Strig when**
+
+- Policies should live outside the Rust code: edited, reviewed, tested, diffed and linted as files, and used from JavaScript, Python, Go or the JVM as well.
+- You want a verdict that names the grant, grants that follow the resource path, and governed changes with an audit trail.
+- You need permission changes pushed to clients as they happen.
+
+## Feature table
+
+| | Gatehouse | Strig |
+| --- | --- | --- |
+| Models | Built-in `RbacPolicy` and `RebacPolicy`; attribute-style predicates through `PolicyBuilder::when` ([docs.rs](https://docs.rs/gatehouse/latest/gatehouse/)) | RBAC, ABAC, ReBAC |
+| Shape | Embedded Rust library ([repository](https://github.com/thepartly/gatehouse)) | Embedded library; optional HTTP server |
+| Rules are written in | Rust ([docs.rs](https://docs.rs/gatehouse/latest/gatehouse/)) | The policy language, or JSON |
+| Languages | Rust ([crates.io](https://crates.io/api/v1/crates/gatehouse)) | Rust, JavaScript; experimental Python, Go, JVM |
+| Semantics | "No grant means no access"; vetoes beat grants; uncertainty is `Indeterminate`, never a grant ([docs.rs](https://docs.rs/gatehouse/latest/gatehouse/)) | Default deny; strategy in the policy |
+| Audit | Each decision carries an `EvalTrace`; the `serde` feature serializes traces for audit logs; `tracing` emits spans ([docs.rs](https://docs.rs/gatehouse/latest/gatehouse/)) | Hash-chained, verifiable records of changes ([audit](/docs/audit)) |
+| Real-time propagation | Not stated; for long streams the docs advise reauthorizing periodically with a fresh session ([repository](https://github.com/thepartly/gatehouse)) | `strig-sync` and `strig-axum` |
+| License | MIT in the current release ([repository](https://github.com/thepartly/gatehouse)) | MIT |
+
+The latest version on crates.io when this page was checked was 0.6.0, published 2026-10-31 ([crates.io](https://crates.io/api/v1/crates/gatehouse)).
+
+## Migrating
+
+There is no importer. Each Gatehouse policy is a Rust predicate, so the move is a rewrite: list the policies, express each as roles, permissions and grants in the [policy language](/docs/policy-language), and keep the data loading (your `FactSource`) as the source of the subject's roles and attributes. Record the decisions Gatehouse gives for real requests and turn them into `strig test` cases ([testing](/docs/tools/testing)) before you switch.
+
+## See also
+
+[Alternatives and comparison](/docs/compare) · [Authorization in Axum](/docs/tutorials/axum) · [Concepts](/docs/concepts)

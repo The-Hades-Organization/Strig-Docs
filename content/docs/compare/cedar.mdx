@@ -1,0 +1,40 @@
+---
+title: "Strig vs Cedar: two policy languages compared"
+description: Strig and Cedar compared on models, engine and service, analysis, propagation and license, with when to pick each and how to move policies.
+---
+
+Checked on 2026-11-29. Statements about Cedar link to the [Cedar documentation](https://docs.cedarpolicy.com/), its [repository](https://github.com/cedar-policy/cedar) or the [Amazon Verified Permissions guide](https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/what-is-avp.html).
+
+## When to choose which
+
+**Choose Cedar when**
+
+- You want a policy language designed for analysis. The repository says Cedar "is designed for analysis using Automated Reasoning", and the validator's soundness is stated as formally proved ([validation](https://docs.cedarpolicy.com/policies/validation.html)).
+- You want a managed service for it: Amazon Verified Permissions is "a scalable, fine-grained permissions management and authorization service" that evaluates Cedar policies stored with the service ([guide](https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/what-is-avp.html)).
+- You are already on AWS and want its SDKs for the service.
+
+**Choose Strig when**
+
+- You need relationship-based grants, roles that inherit roles, and tuples as part of the engine. Cedar models relationships as entity hierarchies and attributes; the term ReBAC is not used on the pages read ([policy syntax](https://docs.cedarpolicy.com/policies/syntax-policy.html)).
+- You want the engine to hold grants and answer with the grant that decided, instead of your application gathering entities for every request. Cedar's docs say the application "must gather all of the relevant information and provide it to Cedar's authorization engine when making the request" ([terminology](https://docs.cedarpolicy.com/overview/terminology.html)).
+- You want governed changes, impact reports and an audit trail around the policy.
+
+## Feature table
+
+| | Cedar | Strig |
+| --- | --- | --- |
+| Models | RBAC (groups) and ABAC (attributes) ([docs](https://docs.cedarpolicy.com/)) | RBAC, ABAC, ReBAC |
+| Shape | Engine in Rust (the `cedar-policy` crate); the managed service is Amazon Verified Permissions ([repository](https://github.com/cedar-policy/cedar)) | Embedded engine; optional HTTP server |
+| Semantics | Default deny, `forbid` overrides `permit`, a policy that errors is skipped ([authorization](https://docs.cedarpolicy.com/auth/authorization.html)) | Default deny; strategy chosen in the policy (`most_specific` by default, `deny_overrides`, `permit_overrides`, `first_applicable`) |
+| Languages | Rust crates; `cedar-wasm` enables use from JavaScript and TypeScript ([repository](https://github.com/cedar-policy/cedar)). AWS SDKs exist for the service ([guide](https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/what-is-avp.html)) | Rust, JavaScript; experimental Python, Go, JVM |
+| Audit | The response has the decision and the determining policies ([terminology](https://docs.cedarpolicy.com/overview/terminology.html)); no audit log stated | Hash-chained records of changes ([audit](/docs/audit)) |
+| Propagation | Entities are supplied per request; a policy change applies to later decisions ([docs](https://docs.cedarpolicy.com/)) | `strig-sync` pushes changes to clients |
+| License | Apache-2.0 ([repository](https://github.com/cedar-policy/cedar)) | MIT |
+
+## Migrating
+
+Strig has no Cedar importer. The two languages map closely at the level of rules: a Cedar `permit` is an `allow` grant, a `forbid` is a `deny` grant, and both default to deny. Strig decides by the grant closest to the resource unless the policy picks another strategy, so choose `deny_overrides` if you want Cedar's rule that any `forbid` wins. Rewrite the policies by hand, record the answers your Cedar setup gives for real requests, and turn them into `strig test` cases before switching ([testing](/docs/tools/testing)).
+
+## See also
+
+[Alternatives and comparison](/docs/compare) · [Policy language](/docs/policy-language) · [Concepts](/docs/concepts)

@@ -1,0 +1,149 @@
+---
+title: "Authorization in Axum (Rust): a Strig tutorial"
+description: Add authorization to an Axum service in Rust with Strig. Build the engine once, decide on each request, answer 401 or 403 and test the routes.
+---
+
+This tutorial puts Strig in front of two Axum routes: anyone with a role may read a document, only editors may change it, and everything else is refused. It was compiled and tested against `strig` 1.0.1 and `axum` 0.8. The engine calls come from the [Rust introduction](/docs) and the reference; the Axum wiring is written for this page.
+
+## 1. Dependencies
+
+```toml title="Cargo.toml"
+[dependencies]
+strig = "1.0.1"
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+```
+
+## 2. The service
+
+```rust title="src/main.rs"
+use std::sync::Arc;
+
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::get;
+use axum::{Json, Router};
+use strig::{Catalog, Context, Engine, Grant, PermissionDef, Request, Resource, Subject, SubjectMatcher, TargetSelector};
+
+#[derive(Clone)]
+struct Authz {
+    engine: Arc<Engine>,
+    grants: Arc<Vec<Grant>>,
+}
+
+fn authz() -> Authz {
+    let catalog = Catalog::builder()
+        .target_kinds(["document"])
+        .broad_target("org")
+        .permission(PermissionDef::new("document.view").targets(["document"]))
+        .permission(PermissionDef::new("document.edit").targets(["document"]))
+        .build()
+        .expect("catalog");
+    let engine = Engine::builder(catalog).build().expect("engine");
+    let grants = vec![
+        Grant::allow("g-view", SubjectMatcher::role("viewer"), "document.view", TargetSelector::kind("document")),
+        Grant::allow("g-view-editor", SubjectMatcher::role("editor"), "document.view", TargetSelector::kind("document")),
+        Grant::allow("g-edit", SubjectMatcher::role("editor"), "document.edit", TargetSelector::kind("document")),
+    ];
+    Authz { engine: Arc::new(engine), grants: Arc::new(grants) }
+}
+
+/// The caller, built from what you know about them. Strig does not look anyone up.
+fn subject(headers: &HeaderMap) -> Option<Subject> {
+    let id = headers.get("x-user")?.to_str().ok()?;
+    let role = match id {
+        "ana" => "editor",
+        "bruno" => "viewer",
+        _ => return Some(Subject::user(id)),
+    };
+    Some(Subject::user(id).with_role(role))
+}
+
+/// 401 with no caller, 403 on a deny. The handler body runs only on an allow.
+fn require(authz: &Authz, headers: &HeaderMap, permission: &str, id: &str) -> Result<(), StatusCode> {
+    let who = subject(headers).ok_or(StatusCode::UNAUTHORIZED)?;
+    let resource = Resource::new("document", id).within("org", "acme");
+    let ctx = Context::new(&*authz.grants);
+    if authz.engine.check(&ctx, &Request::new(&who, permission, &resource)) {
+        Ok(())
+    } else {
+        Err(StatusCode::FORBIDDEN)
+    }
+}
+
+async fn read(State(a): State<Authz>, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<String>, StatusCode> {
+    require(&a, &headers, "document.view", &id)?;
+    Ok(Json(id))
+}
+
+async fn edit(State(a): State<Authz>, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<String>, StatusCode> {
+    require(&a, &headers, "document.edit", &id)?;
+    Ok(Json(id))
+}
+
+fn app() -> Router {
+    Router::new().route("/doc/{id}", get(read).put(edit)).with_state(authz())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+    axum::serve(listener, app()).await?;
+    Ok(())
+}
+```
+
+How it works:
+
+- **The engine is built once** and shared as an `Arc`. The catalog lists the only permissions that exist, so a name that is not in it is denied.
+- **The grants are data.** Here they live in the code; in a service they come from a store ([Postgres](/docs/storage/postgres) or [Redis](/docs/storage/redis)).
+- **The subject is built from what you know.** Strig does not look anyone up: your session or token code turns a request into a `Subject` with its roles.
+- **`check` returns `true` or `false`.** Anything that is not an allow, including a missing grant, answers `403`. No caller at all answers `401`.
+- **The resource is a path** from the most specific step to the broadest: `document:d1` inside `org:acme`. A grant on the organization would reach the document through that path.
+
+## 3. Test the routes
+
+```rust title="src/main.rs (continued)"
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request as HttpRequest;
+    use tower::ServiceExt;
+
+    async fn status(method: &str, user: Option<&str>) -> StatusCode {
+        let mut req = HttpRequest::builder().method(method).uri("/doc/d1");
+        if let Some(user) = user {
+            req = req.header("x-user", user);
+        }
+        app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn roles_decide_and_the_rest_is_closed() {
+        assert_eq!(status("GET", None).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(status("GET", Some("bruno")).await, StatusCode::OK);
+        assert_eq!(status("PUT", Some("bruno")).await, StatusCode::FORBIDDEN);
+        assert_eq!(status("PUT", Some("ana")).await, StatusCode::OK);
+        assert_eq!(status("GET", Some("zed")).await, StatusCode::FORBIDDEN);
+    }
+}
+```
+
+```text title="Output"
+running 1 test
+test tests::roles_decide_and_the_rest_is_closed ... ok
+```
+
+The test drives the router without opening a socket, so it runs in CI as it is.
+
+## Where to go next
+
+- **Know why.** Replace `check` with `decide` to get the grant that settled the answer, and log it ([Concepts](/docs/concepts)).
+- **Roles that inherit.** Give the engine a role graph so `editor` inherits `viewer` and the duplicate grant goes away ([Reference](/docs/reference)).
+- **Push changes to clients.** `strig-axum` adds Server-Sent Events and WebSocket routes that tell connected clients when their permissions change ([Server](/docs/integrations/server), and `examples/server.rs` in the `strig-axum` crate).
+- **Check at compile time.** `strig-macros` checks a policy while your crate compiles.
+- **Other languages.** [TypeScript tutorial](/docs/tutorials/typescript), [FastAPI tutorial](/docs/tutorials/fastapi).

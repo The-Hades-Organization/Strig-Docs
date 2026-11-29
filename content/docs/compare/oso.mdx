@@ -1,0 +1,51 @@
+---
+title: "Strig vs Oso: hosted service or library you run"
+description: Strig and Oso compared. Oso Cloud is a hosted authorization service and the open-source Oso library is archived. When to pick each, and how to move off the library.
+---
+
+Checked on 2026-11-29. Statements about Oso link to [osohq.com](https://www.osohq.com/docs) or its repository.
+
+## What Oso is today
+
+- **Oso Cloud** is described as "a centralized authorization service" in its [documentation](https://www.osohq.com/docs). On October 6, 2026 Oso announced it joined Tiny and that "Oso Cloud will continue to operate as usual" ([announcement](https://www.osohq.com/post/oso-has-been-acquired-by-tiny)).
+- **The open-source Oso library** is archived. Its repository says it is "no longer maintained", that "the published packages stay available, so existing installs keep working, but there won't be new releases or bug fixes", and that it was archived on October 22, 2026 ([repository](https://github.com/osohq/oso)).
+
+If you are weighing Strig against Oso, the useful comparison is Oso Cloud (service) against Strig (library), and, if you run the old library, what to do next.
+
+## When to choose which
+
+**Choose Oso Cloud when**
+
+- You want a managed service. The docs describe SLAs on availability, with a measured "99.99% and up" for January 30, 2024 to January 29, 2025 ([get started](https://www.osohq.com/docs/get-started)).
+- You want its local authorization: Oso "does not read your data", and returns SQL that your application runs against your own database; PostgreSQL and MySQL are supported ([local authorization](https://www.osohq.com/docs/develop/facts/local-authorization)).
+- Your language is one of its SDKs: Node.js, Python, Go, Java, Ruby or C#/.NET ([SDKs](https://www.osohq.com/docs/reference/sdks/overview)).
+
+**Choose Strig when**
+
+- You want the engine in your process and no hosted dependency in the decision path.
+- You need the policy, the engine and the audit trail under your own control, with a license you can read (MIT).
+- You want a policy tested and linted in CI (`strig test`, `strig diff`, `strig lint`).
+
+## Feature table
+
+| | Oso | Strig |
+| --- | --- | --- |
+| Models | Polar "can express any model, including RBAC, ReBAC, ABAC" ([docs](https://www.osohq.com/docs)) | RBAC, ABAC, ReBAC |
+| Shape | Oso Cloud, a centralized service; fallback nodes can run in your VPC and "may lag Edge Nodes by up to 30 minutes" ([get started](https://www.osohq.com/docs/get-started)) | Embedded library; optional HTTP server |
+| Policy language | Polar, "a declarative language" ([reference](https://www.osohq.com/docs/reference/polar)) | Policy language in three syntaxes, or JSON |
+| Languages | Cloud SDKs: Node.js, Python, Go, Java, Ruby, C#/.NET ([SDKs](https://www.osohq.com/docs/reference/sdks/overview)). Archived library: Node.js, Python, Go, Rust, Ruby, Java ([repository](https://github.com/osohq/oso)) | Rust, JavaScript; experimental Python, Go, JVM |
+| Audit | A logs page exists in the docs; its content was not read for this page | Hash-chained records ([audit](/docs/audit)) |
+| Data and sync | Facts are centralized in Oso Cloud, stored in your database, or sent at request time ([get started](https://www.osohq.com/docs/get-started)) | Grants and tuples in your store, with Postgres and Redis crates |
+| License | Library: Apache-2.0, archived ([repository](https://github.com/osohq/oso)). Oso Cloud: not stated on the pages read | MIT |
+
+## Migrating
+
+Strig has no importer for Polar or for Oso Cloud facts, so there is no one-command path. The shape of a migration is the same as for any library:
+
+1. Write the permissions, roles and grants in Strig's [policy language](/docs/policy-language), starting from the questions your application asks Oso today.
+2. Turn recorded Oso answers into `strig test` cases ([testing](/docs/tools/testing)).
+3. Run both engines side by side and log disagreements, then switch, as in [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga) (steps 3 to 5).
+
+## See also
+
+[Alternatives and comparison](/docs/compare) · [Concepts](/docs/concepts) · [Getting started](/docs/getting-started)

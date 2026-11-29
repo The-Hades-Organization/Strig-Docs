@@ -1,0 +1,55 @@
+---
+title: "Strig vs Casbin: an honest comparison and migration path"
+description: Strig and Casbin compared on models, languages, audit, propagation and license, with when to pick each and how to import a Casbin model into Strig.
+---
+
+Checked on 2026-11-29. Statements about Casbin link to its documentation, which now lives at [casbin.apache.org](https://casbin.apache.org/docs/overview/).
+
+## When to choose which
+
+**Choose Casbin when**
+
+- You need a language Strig does not bind. Casbin lists production-ready implementations in Go, Java, Node.js, PHP, Python, .NET, C++ and Rust ([overview](https://casbin.apache.org/docs/overview/)). Strig has Rust and JavaScript, with experimental Python, Go and JVM packages.
+- You want the long list of access-control models it ships examples for: ACL, RBAC, ABAC, PBAC, BLP, Biba, LBAC, OrBAC, UCON and more ([supported models](https://casbin.apache.org/docs/supported-models/)).
+- You want to keep policy in the storage you already run. Casbin loads and saves policy through adapters, with adapters named for MySQL, PostgreSQL, SQLite, MongoDB, Redis, DynamoDB and others ([adapters](https://casbin.apache.org/docs/adapters/)).
+
+**Choose Strig when**
+
+- You want every answer to name the grant that decided it, and a deny to be a first-class answer. See [Concepts](/docs/concepts).
+- Permissions depend on where a resource sits (organization, project, folder) and the nearest grant should win.
+- You need to change permissions under invariants, see who gains and loses access before a change applies, or keep a verifiable [audit trail](/docs/audit).
+
+## Feature table
+
+| | Casbin | Strig |
+| --- | --- | --- |
+| Models | ACL, RBAC, ABAC and more; ReBAC appears in the [examples table](https://casbin.apache.org/docs/supported-models/) and the [overview](https://casbin.apache.org/docs/overview/) | RBAC, ABAC, ReBAC in one policy |
+| Shape | Library ("an efficient, open-source access control library", [overview](https://casbin.apache.org/docs/overview/)). A separate "Casbin Service" is linked from the docs; not read for this page | Embedded library; `strig-server` for services that do not embed it |
+| How a rule is written | A model (CONF with request, policy, effect and matchers) plus policy lines ([get started](https://casbin.apache.org/docs/get-started/)) | A policy language in three syntaxes, or the JSON spec |
+| Languages | Go, Java, Node.js, PHP, Python, .NET, C++, Rust as production-ready ([overview](https://casbin.apache.org/docs/overview/)); parity across languages is a goal, "complete uniformity is not yet achieved" | Rust and JavaScript (Node, Bun, browser); Python, Go, JVM experimental |
+| Audit | Not stated on the pages read | Hash-chained records of changes, refused when the record cannot be written ([audit](/docs/audit)) |
+| Propagation across instances | Watchers keep enforcers in sync through a message bus such as etcd, Redis or Kafka ([watchers](https://casbin.apache.org/docs/watchers/)) | `strig-sync` with Redis or Postgres, and `strig-axum` for SSE and WebSocket to clients |
+| License | Apache-2.0 ([repository](https://github.com/casbin/casbin)) | MIT |
+
+## Migrating from Casbin
+
+Strig reads Casbin ACL, RBAC (with domains), RBAC with `keyMatch` and ABAC over attributes. `strig import` writes a `.strig` policy and a report of what was converted, narrowed or left out:
+
+```sh title="Shell"
+strig import casbin model.conf policy.csv -o ./policy
+```
+
+```text title="Output"
+wrote policy/policy.strig
+converted:
+  2 policy lines (`p`)
+  2 grants
+  1 matcher alternative(s)
+  2 permissions, one per action
+```
+
+A matcher with no faithful translation, such as `keyMatch2`, stops the import and writes nothing; Strig never approximates it into a rule that allows more. Then turn your old answers into tests and run `strig test`. The full walk-through is [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga), and [Importing Casbin and OpenFGA](/docs/tools/importers) lists what each source reads.
+
+## See also
+
+[Alternatives and comparison](/docs/compare) · [Strig vs OpenFGA](/docs/compare/openfga) · [Concepts](/docs/concepts)

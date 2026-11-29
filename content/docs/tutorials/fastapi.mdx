@@ -1,0 +1,133 @@
+---
+title: "Permissions in FastAPI (Python): a Strig tutorial"
+description: Add role-based permissions to a FastAPI app with Strig. One dependency per permission, 401 and 403 answers, closed on error, and a pytest for the routes.
+---
+
+This tutorial protects two FastAPI routes with Strig: viewers read a document, editors also change it, and everyone else is refused. It was run against `strig-auth` 1.0.1, FastAPI and pytest on Python 3.13. The engine calls come from the [Python binding](/docs/integrations/python); the FastAPI dependency is written for this page.
+
+<Callout kind="note">
+  The Python package is experimental: it has no semver guarantee until the versioning policy says otherwise ([Upgrading](/docs/upgrading)).
+</Callout>
+
+## 1. Install
+
+```sh title="Shell"
+pip install strig-auth fastapi
+pip install pytest httpx   # for the test
+```
+
+## 2. The app
+
+```python title="main.py"
+import strig
+from fastapi import Depends, FastAPI, Header, HTTPException
+
+spec = {
+    "catalog": {
+        "targetKinds": ["document"],
+        "broadTargets": ["org"],
+        "permissions": [
+            {"key": "document.view", "targets": ["document"]},
+            {"key": "document.edit", "targets": ["document"]},
+        ],
+    },
+    "roles": [
+        {"role": "editor", "inherits": ["viewer"]},
+        {"role": "viewer", "inherits": []},
+    ],
+}
+engine = strig.Engine(spec)
+
+grants = [
+    {"id": "g-view", "subject": {"kind": "role", "id": "viewer"}, "permission": "document.view",
+     "target": {"kind": "document"}, "effect": "allow"},
+    {"id": "g-edit", "subject": {"kind": "role", "id": "editor"}, "permission": "document.edit",
+     "target": {"kind": "document"}, "effect": "allow"},
+]
+ctx = strig.Context(grants)
+
+ROLES = {"ana": "editor", "bruno": "viewer"}  # in a real service: from your session or token
+
+
+def current_subject(x_user: str | None = Header(default=None)) -> dict:
+    if not x_user:
+        raise HTTPException(status_code=401)
+    roles = [{"role": ROLES[x_user]}] if x_user in ROLES else []
+    return {"kind": "user", "id": x_user, "roles": roles}
+
+
+def can(permission: str):
+    """A dependency: the handler runs only when the engine allows."""
+
+    def dependency(doc_id: str, subject: dict = Depends(current_subject)) -> dict:
+        request = {
+            "subject": subject,
+            "permission": permission,
+            "resource": strig.scope_from_string(f"document:{doc_id}/org:acme"),
+        }
+        try:
+            allowed = engine.check(ctx, request)
+        except strig.StrigError:
+            raise HTTPException(status_code=503)  # could not decide: closed
+        if not allowed:
+            raise HTTPException(status_code=403)
+        return subject
+
+    return dependency
+
+
+app = FastAPI()
+
+
+@app.get("/doc/{doc_id}")
+def read(doc_id: str, _: dict = Depends(can("document.view"))):
+    return {"id": doc_id}
+
+
+@app.put("/doc/{doc_id}")
+def edit(doc_id: str, _: dict = Depends(can("document.edit"))):
+    return {"saved": doc_id}
+```
+
+How it works:
+
+- **Same JSON as the other bindings.** The spec, the grants and the request are dicts with the same camelCase fields the JavaScript API takes (`targetKinds`, `broadTargets`).
+- **`can("document.edit")` is a dependency.** The handler body runs only when the engine allows. A missing caller is `401`, a deny is `403`.
+- **A failed call closes.** `engine.check` raises `strig.StrigError` when it cannot decide, and the dependency answers `503`. It never answers `True` by accident.
+- **`editor` inherits `viewer`**, so the editor reads without a second grant.
+- **Strig does not look anyone up.** `ROLES` stands in for your session or token; build the subject from what you know about the caller.
+
+Run it with `fastapi dev main.py` or `uvicorn main:app`.
+
+## 3. Test the routes
+
+```python title="test_main.py"
+from fastapi.testclient import TestClient
+
+from main import app
+
+client = TestClient(app)
+
+
+def status(method, user=None):
+    return client.request(method, "/doc/d1", headers={"x-user": user} if user else {}).status_code
+
+
+def test_roles_decide_and_the_rest_is_closed():
+    assert status("GET") == 401
+    assert status("GET", "bruno") == 200
+    assert status("PUT", "bruno") == 403
+    assert status("PUT", "ana") == 200
+    assert status("GET", "zed") == 403
+```
+
+```text title="Output"
+1 passed
+```
+
+## Where to go next
+
+- **Grants from a database.** Keep grants in your store and build the `Context` from them; see [Storage](/docs/storage/postgres).
+- **Why was it denied?** `engine.explain(ctx, request)` returns the trace and the grant that decided ([Python](/docs/integrations/python)).
+- **A policy as files.** `strig.dsl.load_project_dir("policies")` loads the [policy language](/docs/policy-language) in place of the dict.
+- **Other languages.** [TypeScript tutorial](/docs/tutorials/typescript), [Axum tutorial](/docs/tutorials/axum).
