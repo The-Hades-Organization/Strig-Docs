@@ -3922,7 +3922,7 @@ The body is `{"error": {"code": "...", "message": "..."}}`. `code` is stable; `m
 
 <ApiGroup>
   <ApiItem level={4} id="client-http" name="Client::http" pick="client" sig={"pub fn http(base_url: impl Into<String>, config: ClientConfig) -> Self\npub fn new(transport: Arc<dyn Transport>, config: ClientConfig) -> Self"}>
-    A client over plain HTTP, or over any `Transport`. Every call has a timeout, 2 s by default, sent to the server as the deadline. A circuit breaker opens after 5 consecutive failures and refuses calls for 30 s before it lets one probe through; `4xx` does not count. `ClientConfig::default().with_timeout(Duration)` and `.with_breaker(BreakerConfig::default().with_failure_threshold(n).with_open_for(Duration))` change both, and `breaker_state()` reads the state. The client sends no credentials: for TLS or authentication, give `Client::new` a `Transport` of your own.
+    A client over plain HTTP, or over any `Transport`. Every call has a timeout, 2 s by default, sent to the server as the deadline. A circuit breaker opens after 5 consecutive failures and refuses calls for 30 s before it lets one probe through; `4xx` does not count. `ClientConfig::with_timeout(Duration)` changes the timeout, and `ClientConfig::with_breaker(BreakerConfig)` the breaker, built with `BreakerConfig::with_failure_threshold(n)` and `with_open_for(Duration)`; and `breaker_state()` reads the state. The client sends no credentials: for TLS or authentication, give `Client::new` a `Transport` of your own.
   </ApiItem>
   <ApiItem level={4} id="client-check" name="Client::check" sig={"pub async fn check(&self, request: &CheckRequest) -> ClientDecision\npub async fn check_batch(&self, requests: &[CheckRequest]) -> Vec<ClientDecision>"}>
     `CheckRequest` and the other request types are in `strig_server::wire`. A failed check is `ClientDecision::Denied(Failure)`, never an allow. A batch is one call and keeps the order; if it fails, every check is denied with the same cause. `check_at_least` and `check_batch_at_least` take a `&Revision` and answer only from data at that revision or later.
@@ -4023,7 +4023,7 @@ Every route except the health checks also takes `contextualTuples` (or `contextu
 
 ### AuthZEN
 
-`DecisionServer::with_authzen(AuthzenConfig)` also serves the OpenID AuthZEN Authorization API 1.0 next to `/v1`; without it these routes answer `404`. Same body limit, deadline, work budget and absence of authentication.
+`DecisionServer::with_authzen` takes an `AuthzenConfig` and also serves the OpenID AuthZEN Authorization API 1.0 next to `/v1`; without it these routes answer `404`. Same body limit, deadline, work budget and absence of authentication.
 
 ```bash title="Request"
 curl -s localhost:8080/access/v1/evaluation \
