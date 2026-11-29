@@ -1,21 +1,17 @@
 ---
-title: "Strig vs Permify: embedded engine or Zanzibar-style service"
+title: "Strig vs Permify: embedded engine or authorization service"
 description: Strig and Permify compared on models, deployment, consistency, SDKs, change feed and license, with when to pick each and a Permify schema translated to Strig.
 ---
 
-Checked on 2026-11-29. Statements about Permify link to its [documentation](https://fusionauth.io/permify-docs/) or its [repository](https://github.com/Permify/permify). The docs now live on fusionauth.io, and docs.permify.co redirects there.
-
-## Who maintains Permify
-
-The README of the repository says "Permify has been acquired by FusionAuth!", and the repository description reads "Permify is now part of FusionAuth" ([repository](https://github.com/Permify/permify)). The latest release on the releases page is v1.7.6, from 5 November 2026 ([releases](https://github.com/Permify/permify/releases)). The README calls the self-hosted edition Permify Community Edition and says it is community supported only, without some premium features such as observability dashboards and data synchronization. The sources read do not give the date of the acquisition.
+Checked on 2026-11-29. Statements about Permify link to its [documentation](https://fusionauth.io/permify-docs/) or its [repository](https://github.com/Permify/permify). The Permify docs now live on fusionauth.io, and docs.permify.co redirects there.
 
 ## When to choose which
 
 **Choose Permify when**
 
 - You want one authorization service that many applications, in many languages, call over the network. It serves REST on port 3476 and gRPC on port 3478 ([README](https://github.com/Permify/permify)).
-- Your data is mostly relationships and you want the lookup queries of a Zanzibar-style system: Check, LookupEntity ("Which resources can user:X do action Y?"), LookupSubject and SubjectPermission ([Check](https://proxy-docs.permify.co/api-reference/permission/check-api.md), [LookupEntity](https://proxy-docs.permify.co/api-reference/permission/lookup-entity.md)).
-- You want a service that owns the tuples in PostgreSQL, with snap tokens to ask for a result at least as fresh as an earlier one ([snap tokens](https://proxy-docs.permify.co/operations/snap-tokens.md)), its own cache ([cache](https://proxy-docs.permify.co/operations/cache.md)) and tracing exporters ([tracing](https://proxy-docs.permify.co/operations/tracing.md)).
+- You ask reverse questions over relationships. LookupEntity answers "Which resources can user:X do action Y?", LookupSubject and SubjectPermission cover the other directions ([LookupEntity](https://proxy-docs.permify.co/api-reference/permission/lookup-entity.md), [Check](https://proxy-docs.permify.co/api-reference/permission/check-api.md)).
+- You want the service to hold the tuples in PostgreSQL ([database](https://proxy-docs.permify.co/setting-up/installation/database.md)). A Check can send a snap token to get a result as fresh as an earlier request ([snap tokens](https://proxy-docs.permify.co/operations/snap-tokens.md)), and the service has its own cache and tracing exporters ([cache](https://proxy-docs.permify.co/operations/cache.md), [tracing](https://proxy-docs.permify.co/operations/tracing.md)).
 - You can accept the AGPL-3.0 license. The docs send licensed users to FusionAuth for support and everyone else to GitHub issues ([license](https://raw.githubusercontent.com/Permify/permify/master/LICENSE), [docs](https://fusionauth.io/permify-docs/)).
 
 **Choose Strig when**
@@ -31,16 +27,17 @@ The README of the repository says "Permify has been acquired by FusionAuth!", an
 | --- | --- | --- |
 | Models | "compatible with RBAC, ReBAC and ABAC", inspired by Google's authorization system ([docs](https://fusionauth.io/permify-docs/)) | RBAC, ABAC, ReBAC in one policy |
 | Shape | Open-source authorization service; Docker, Kubernetes, Helm and other installs ([installation](https://proxy-docs.permify.co/setting-up/installation/intro.md)) | Embedded library; `strig-server` as an HTTP option |
-| Rules are written in | A schema language with `entity`, `relation`, `permission`, `attribute` and `rule`; rules are CEL-based ([modeling](https://fusionauth.io/permify-docs/getting-started/modeling)) | The policy language (three syntaxes) or JSON; conditions are Strig expressions, not CEL |
+| Rules are written in | A schema language of entities, relations, permissions, attributes and rules; the language is based on CEL ([modeling](https://fusionauth.io/permify-docs/getting-started/modeling)) | The policy language (three syntaxes) or JSON; conditions are Strig expressions, not CEL |
 | Storage | In memory, or PostgreSQL 13.8+ for production ([database](https://proxy-docs.permify.co/setting-up/installation/database.md)); MySQL is not mentioned on that page | The engine takes the grants and tuples you load; [Postgres storage](/docs/storage/postgres) is one place to keep them |
 | Consistency | Snap token in the Check request; without one, the latest transaction is used ([snap tokens](https://proxy-docs.permify.co/operations/snap-tokens.md)) | The decision reads the policy and tuples loaded in the process |
-| Reverse queries | LookupEntity, LookupSubject, SubjectPermission | `list` and `who_can` on the engine |
-| Change feed | Watch API, gRPC only, PostgreSQL only, with `track_commit_timestamp` on ([watch](https://proxy-docs.permify.co/api-reference/watch/watch-changes.md)) | `strig-sync` publishes changes to clients ([web frameworks](/docs/web-frameworks)) |
+| Reverse queries | Three lookup APIs: entities, subjects and permissions ([API](https://proxy-docs.permify.co/api-reference/permission/lookup-entity.md)) | `list` and `who_can` on the engine |
+| Change feed | Watch API, gRPC only, PostgreSQL only, with commit timestamps tracked ([watch](https://proxy-docs.permify.co/api-reference/watch/watch-changes.md)) | `strig-sync` publishes changes to clients ([web frameworks](/docs/web-frameworks)) |
 | Audit | Tracing exporters are documented; no audit log was found in the pages read | Hash-chained records, verifiable by a third party ([audit](/docs/audit)) |
 | SDKs | The repository has `sdk` folders for Go, Java, JavaScript, Python and TypeScript, described as sample usages ([sdk](https://github.com/Permify/permify/tree/master/sdk)) | Rust, JavaScript; experimental Python, Go, JVM |
+| Maintainer | FusionAuth acquired Permify: the README says "Permify has been acquired by FusionAuth!" ([repository](https://github.com/Permify/permify)). The sources read give no date. Latest release v1.7.6, 5 November 2026 ([releases](https://github.com/Permify/permify/releases)). The self-hosted Community Edition is "community supported only" | Open source; current release 1.0.1 |
 | License | AGPL-3.0 ([LICENSE](https://raw.githubusercontent.com/Permify/permify/master/LICENSE)) | MIT |
 
-A cell that says something was not found describes the pages read on 2026-11-29. The feature may still exist.
+A cell that says something was not found reflects the pages read. The feature may still exist.
 
 ## Migrating from Permify
 
@@ -74,7 +71,7 @@ The mapping:
 - A `relation @user` becomes a `relation` with `rewrite = this`, and the tuples go in a `tuples` block.
 - `org.member` becomes a relation with the rewrite `org->member`: follow the `org` tuple, then `member`.
 - Each `or` branch of a permission becomes one `allow` grant. An `and` becomes one grant that has the relation as its subject and the other half in `when`.
-- An `attribute` becomes `resource.<name>`. The rule, which reads request data in `context`, becomes a condition on `env.<name>`. The condition `ip in ip_range` is `ip_in` in Strig. You rewrite each CEL rule by hand.
+- An `attribute` becomes `resource.<name>`. The rule, which reads request data in `context`, becomes a condition on `env.<name>`. `in` tests list membership in Permify, and `ip_in` tests an address against CIDRs. An address without a prefix length stands for one host, so a list of single addresses behaves the same. Rewrite each CEL rule by hand.
 
 ```blocks title="document.strig"
 language blocks
@@ -145,7 +142,7 @@ tuples {
 }
 ```
 
-This source compiles on Strig 1.0.1 (`strig.compile` of the npm package, which also reports it as already formatted). Seven check cases, run with `strig.runTests`, give the answers you would expect from the schema:
+This source compiles on Strig 1.0.1 (`strig.compile` of the npm package, which also reports it as already formatted). Seven check cases run with `strig.runTests` all pass:
 
 | Case | Answer |
 | --- | --- |
@@ -159,7 +156,7 @@ This source compiles on Strig 1.0.1 (`strig.compile` of the npm package, which a
 
 If an attribute is missing, the condition cannot be evaluated and an `allow` does not apply, so a document without `is_public` is not public. Before you switch, record the answers Permify gives for real requests and turn them into `strig test` cases ([testing](/docs/tools/testing)), the same way as in [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga).
 
-What does not carry over: the network API, snap tokens and the Watch stream. In Strig your application loads the tuples, so it is responsible for keeping them current in the process that decides.
+What does not carry over: the network API, snap tokens and the Watch stream. In Strig your application loads the tuples and keeps them current in the process that decides.
 
 ## See also
 
