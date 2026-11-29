@@ -64,9 +64,9 @@ In Python: `engine.why_not(ctx, request, now=None, options=None)`. The Wasm ABI 
 | `assign_role` | A role that has an applicable `allow`, scoped to the narrowest step of the path. |
 | `remove_deny` | Remove the `deny` that decided. |
 
-## What you can trust
+## Verification
 
-**Every remedy is verified.** The engine applies it alone to a copy of the subject or of the grants and decides the request again. Only a change that comes out as `allow` is returned, so a suggestion that would not work (a role blocked by a deny, a grant a `DenyOverrides` strategy still beats) does not appear. Nothing is written.
+The engine applies every remedy alone to a copy of the subject or of the grants and decides the request again. Only a change that comes out as `allow` is returned, so a suggestion that would not work (a role blocked by a deny, a grant a `DenyOverrides` strategy still beats) does not appear. Nothing is written.
 
 - A denial by an **override** comes back with no remedy: no change of grants or roles undoes it. The same goes for `unknown_permission` and `override_only_permission`.
 - Each remedy carries `caveats` for the governance the catalog knows (`management_only`, `non_delegable`, `override_only`) and `affects_others` when the change edits a grant that is not the subject's own. The invariants of a `Governance` are not consulted, so the change may still be refused when you apply it.

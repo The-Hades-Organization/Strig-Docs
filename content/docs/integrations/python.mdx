@@ -5,6 +5,10 @@ description: The same engine and the same JSON EngineSpec from Python, as one ab
 
 `strig-auth` is the Python binding over the same engine and the same JSON `EngineSpec` as the Rust and JavaScript APIs: a native extension (PyO3), one `abi3` wheel per platform for Python 3.9 and later, with type stubs (`py.typed`).
 
+<Callout kind="note">
+  The Python package is experimental: only a `.pyi` snapshot watches it, and it can change in a minor version. The error codes, the JSON and the decisions are those of the stable core. See [Versioning](https://github.com/The-Hades-Organization/Strig/blob/main/docs/versioning.md#what-10-guarantees-and-what-is-experimental).
+</Callout>
+
 ```sh title="Shell"
 pip install strig-auth
 ```

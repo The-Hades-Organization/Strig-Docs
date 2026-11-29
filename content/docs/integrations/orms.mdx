@@ -1,9 +1,9 @@
 ---
 title: Prisma, Drizzle and Kysely
-description: Turn "what can this subject reach" into the where of your ORM, with failing closed on anything it cannot express.
+description: Turn "what can this subject reach" into the where of your ORM, failing closed on anything it cannot express.
 ---
 
-`engine.list(...)` says what a subject can reach in a kind. `/prisma`, `/drizzle` and `/kysely` turn that answer into the `where` of your ORM, with the same meaning as `PgTables` has in Rust. Each takes the `list` result and a mapping of where the resource keeps what the filter reads, and returns `{ permission, where, settled?, residual }`.
+`engine.list(...)` says what a subject can reach in a kind. `/prisma`, `/drizzle` and `/kysely` turn that answer into the `where` of your ORM, with the meaning `PgTables` gives it in Rust. Each takes the `list` result and a mapping of where the resource keeps what the filter reads, and returns `{ permission, where, settled?, residual }`.
 
 ## Prisma
 
@@ -37,7 +37,7 @@ const { where: kyselyWhere } = toKyselyWhere(result, { kind: 'document', id: 'id
 const rows2 = await db.selectFrom('document').selectAll().where(kyselyWhere).execute();
 ```
 
-## What the filter guarantees
+## Guarantees
 
 - **Fails closed.** A kind or attribute the filter reads and the mapping lacks, an expression node with no query form, or a filter for another kind than the mapping's all throw `OrmFilterError`. Nothing becomes "all rows"; what is certainly empty becomes an impossible condition.
 

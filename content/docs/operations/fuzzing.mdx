@@ -3,21 +3,21 @@ title: Fuzzing
 description: The fuzz targets that run on engine changes and every night, what they cover, and how to reproduce a crash.
 ---
 
-`fuzz/` holds [`cargo-fuzz`](https://rust-fuzz.github.io/book/cargo-fuzz.html) (libFuzzer) targets, kept outside the default workspace. They feed random bytes to the parts of Strig that read input you do not control.
+`fuzz/` holds [`cargo-fuzz`](https://rust-fuzz.github.io/book/cargo-fuzz.html) (libFuzzer) targets, kept outside the Cargo workspace. They feed random bytes to the parts of Strig that read input you do not control.
 
-## What is covered
+## Targets
 
 | Target | Covers | Property checked |
 | --- | --- | --- |
-| `dsl_parse` | The policy-language parser | Arbitrary text. |
+| `dsl_parse` | The policy-language parser | A parsed policy validates, and its canonical JSON reads back and validates. |
 | `dsl_format` | The policy formatter | Idempotent: formatting twice gives what formatting once gives. |
-| `dsl_convert` | Conversion between Blocks, Rules and Actors | Round trip between the three syntaxes. |
-| `spec_json` | `EngineSpec` JSON | Arbitrary JSON. |
-| `condition_eval` | Condition evaluation | Arbitrary conditions and values. |
-| `decide` | Decisions | Never an allow without a candidate grant. |
-| `sync_protocol` | Real-time protocol messages | Arbitrary messages. |
-| `server_wire` | Decision-server messages | Arbitrary messages. |
-| `audit_chain` | Audit chain verification | Arbitrary records. |
+| `dsl_convert` | Conversion between Blocks, Rules and Actors | Converting to each syntax and back gives the same policy. |
+| `spec_json` | `EngineSpec` JSON | A spec that parses serializes and parses back equal. |
+| `condition_eval` | Condition evaluation | Evaluating twice gives the same answer. |
+| `decide` | Decisions | Deterministic, `check` agrees with `decide`, and never an allow without a candidate grant. |
+| `sync_protocol` | Real-time protocol messages and scope strings | Messages and scopes round-trip. |
+| `server_wire` | Decision-server request and response bodies | A body that parses serializes and parses again. |
+| `audit_chain` | Audit chain verification | A chain that verifies also verifies against its own head, and fails against a wrong one. |
 
 ## Run one
 
@@ -43,4 +43,4 @@ Fix it with a regression test in the ordinary suite, and mention the crash in th
 
 ## In CI
 
-The `fuzz` workflow runs a short round on pull requests that touch the engine, sync, server or `fuzz/`, and a long one every night, keeping the crash as an artifact.
+The `fuzz` workflow runs every target for 45 seconds on pull requests that touch `strig`, `strig-sync`, `strig-server` or `fuzz/`, and for 1500 seconds every night. A failing run uploads the crash as the artifact `fuzz-crash-<target>`.

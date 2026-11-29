@@ -12,6 +12,7 @@ let target = ElevationTarget::permission("project.edit", TargetSelector::exact("
 let policy = ElevationPolicy::new().with(
     ElevationRule::new(target.key(), 4 * HOUR, "org.approve", org_resource)
         .requiring_justification()
+        .limited_to(TargetSelector::exact("project", "p1"), Some(org())) // the widest target and scope it covers
         .allowing_break_glass(HOUR), // never longer than the rule's own maximum
 );
 let flow = Elevations::new(&governance, &policy, &store); // + .with_impact(&options)
@@ -23,7 +24,7 @@ let approved = flow.approve(&review, &caio, "e1")?; // persist approved.grants
 flow.revoke(&review, &ana, "e1", Some("done"))?;    // early, by the actor or by an approver
 ```
 
-The policy lists, per role or permission, the longest window, who approves, whether a justification is required and whether break-glass is allowed. A role or permission the policy does not list is refused.
+The policy lists, per role or permission, the longest window, who approves, whether a justification is required, whether break-glass is allowed and the widest target and scope the rule covers. A role or permission the policy does not list is refused.
 
 ## The same flow in JavaScript
 
@@ -31,7 +32,7 @@ The policy lists, per role or permission, the longest window, who approves, whet
 
 ```js title="JavaScript"
 const flow = new Elevations(engine, store.pendingStore, {
-  elevation: [{ key: { permission: 'project.edit' }, maxDurationMs: 4 * HOUR, approverPermission: 'org.approve', approverResource: orgResource, requireJustification: true, breakGlass: { maxDurationMs: HOUR } }],
+  elevation: [{ key: { permission: 'project.edit' }, maxDurationMs: 4 * HOUR, approverPermission: 'org.approve', approverResource: orgResource, requireJustification: true, breakGlass: { maxDurationMs: HOUR }, limit: { target: { kind: 'project', id: 'p1' }, scope: org } }],
   invariants,
   audit: { level: 'forensic' },
 });
@@ -43,16 +44,18 @@ await flow.closeReview('e2', caio, 'legitimate use', grants); // after a break-g
 
 `engine.elevate(input)` is also in Python and in the Wasm ABI (`elevate`).
 
-## What approval does
+## Approval
 
 - The elevation becomes an allow grant `elevation:<id>`, or a role assignment with `valid_from` and `valid_until`. The engine drops it at the instant; nothing has to run.
 - The author never approves their own request. The invariants run again over `current`, and the impact (`with_impact`) is stored in the request, as for any change. See [Impact before apply](/docs/governance/impact).
 - A duration over the maximum, a missing justification and a target the policy does not list are refused when asked.
+- `limited_to(target, scope)` sets the widest target and scope the rule covers. A request or an approval for a wider one is refused with the violation `elevation_limit`. A target is narrower or equal when it has the same kind and, if the limit names an id, the same id. A request with no scope is wider than a limit that has one.
 - A policy tightened after the request refuses an approval that would go past the new maximum.
+- A role elevation is judged against the roles the actor holds at approval. Give the flow `with_subjects(&source)` to read them; without it, approving a role elevation is refused. `Approvals` refuses a request that carries an elevation (`elevation_policy`): decide it with `Elevations`.
 
 ## Break-glass
 
-`ElevationRequest::break_glass()` works only where the rule has `allowing_break_glass`, with its own, shorter maximum and a justification.
+`ElevationRequest::break_glass()` works only where the rule has `allowing_break_glass` and `limited_to`, with its own, shorter maximum and a justification. A rule with break-glass and no limit refuses every break-glass request with `elevation_limit`. A rule without break-glass needs no limit.
 
 - The actor approves it themselves: it is in force at once, marked `break_glass`, with a review `pending`.
 - It needs an auditor at `forensic`. Its records are written with `FailMode::Closed` whatever the call, the permission or the auditor say: if the sink fails, the elevation is denied.
@@ -60,7 +63,7 @@ await flow.closeReview('e2', caio, 'legitimate use', grants); // after a break-g
 
 ## Revoke, renew, list
 
-`revoke` takes the grant or the role back through the governance and keeps the `Revocation` in the request. Renewing is a new request. `Elevations::active(now)` lists what is in force.
+`revoke` takes the grant or the role back through the governance and keeps the `Revocation` in the request. Renewing is a new request, except that a break-glass is not renewed by its own actor while the previous one for the same target is in force or waits for its review. `Elevations::active(now)` lists what is in force.
 
 ## Where it is kept
 
@@ -68,7 +71,7 @@ The elevation is the `elevation` field of the `PendingRequest`, so the stores ne
 
 In `strig-sync`, `hub.elevation_approved(&request, now)` publishes the `Change` and schedules the expiry notice at `valid_until`; `hub.elevation_revoked(&request)` publishes the revocation.
 
-## Choices to know
+## Edge cases
 
 - Revocation is judged by the invariants as the one who revokes, so an invariant such as `NoSelfManagement` can refuse a self-revocation.
 - A request for a target the policy does not list is an attempt to escalate. It is refused with the violation `not_in_policy` and audited (`mutation_propose`, outcome `rejected`, `refusal: not_in_policy` in the metadata) at the auditor's level. A failing sink in `closed` mode turns it into an `audit` refusal.

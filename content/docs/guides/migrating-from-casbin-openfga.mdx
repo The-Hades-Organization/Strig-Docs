@@ -31,21 +31,22 @@ strig import casbin model.conf policy.csv -o ./policy
 ```
 
 ```text title="Output"
-wrote policy/policy.strig
+wrote ./policy/policy.strig
 converted:
   2 policy lines (`p`)
-  2 grants
+  4 grants
   1 role assignments (`g`, as subjects)
   1 matcher alternative(s)
   2 permissions, one per action
 ```
 
-The domain became a scope, and `alice`'s `g` line became a role assignment in `domain:acme`:
+The domain became a scope, and `alice`'s `g` line became a role assignment in `domain:acme`. The `some(where (p.eft == allow))` effect gives the `most_specific` strategy. Each `p` line yields two grants, one for the subject read as a role and one as a user, because a Casbin subject can be either:
 
 ```blocks title="policy/policy.strig"
 language blocks
 
 target_kinds = [domain, object]
+strategy = most_specific
 
 permission object.read {
   targets = [object]
@@ -72,9 +73,25 @@ grant casbin_1 {
   scope = domain:acme
 }
 
+grant casbin_1_2 {
+  effect = allow
+  subject = user admin
+  permission = object.read
+  target = object:data1
+  scope = domain:acme
+}
+
 grant casbin_2 {
   effect = allow
   subject = role admin
+  permission = object.write
+  target = object:data1
+  scope = domain:acme
+}
+
+grant casbin_2_2 {
+  effect = allow
+  subject = user admin
   permission = object.write
   target = object:data1
   scope = domain:acme
@@ -83,17 +100,17 @@ grant casbin_2 {
 
 ## 2. Read what could not be converted
 
-A matcher with no faithful translation stops the import and writes nothing. Here is a model that uses `keyMatch2`:
+A matcher with no faithful translation stops the import and writes nothing. Replace `r.obj == p.obj` in the matcher with `keyMatch2(r.obj, p.obj)` and import again:
 
 ```text title="Output"
 converted:
   nothing
 not converted:
-  bad.conf:8:23: `keyMatch2` has no faithful translation: conditions have no regular expressions, path parameters or globs
+  bad.conf:10:49: `keyMatch2` has no faithful translation: conditions have no regular expressions, path parameters or globs
   hint: only `keyMatch` (a `*` suffix) and `regexMatch` over alternations of literals are read
 ```
 
-Exit is `1`. Strig never approximates a matcher into one that allows more. Rewrite the rule (a `keyMatch` with a `*` suffix, or one policy line per resource) and import again. See [Importing Casbin and OpenFGA](/docs/tools/importers) for what each source reads.
+The exit code is `1`. The importer never turns a matcher into one that allows more. Rewrite the rule (a `keyMatch` with a `*` suffix, or one policy line per resource) and import again. See [Importing Casbin and OpenFGA](/docs/tools/importers) for what each source reads.
 
 ## 3. Turn your old decisions into tests
 
@@ -154,4 +171,4 @@ Lint finds roles nobody uses and grants that never act, which imported policies 
 strig import openfga model.fga tuples.csv -o ./policy
 ```
 
-The DSL and the JSON of the model are read, with tuples as JSON, CSV, YAML or one per line. A model or tuple that uses a condition (CEL) is an error that points at it: express the condition in Strig's [policy language](/docs/policy-language) and drop it from the model before importing.
+The DSL and the JSON of the model are read, with tuples as JSON, CSV, YAML or one per line. Conditions are translated from a subset of CEL (comparisons, `in` over a list, `&&`, `||`, `!`, parentheses and literals) into a tuple condition. Anything else in CEL (method calls, arithmetic, timestamps, maps) is an error that points at it: express that condition in Strig's [policy language](/docs/policy-language) and drop it from the model before importing.

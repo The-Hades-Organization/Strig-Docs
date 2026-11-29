@@ -5,7 +5,7 @@ description: Run a campaign where reviewers keep or revoke every grant in a scop
 
 <VersionBadge version="0.10.0" />
 
-A campaign (ISO 27001, SOX) has someone review, before a deadline, every grant and role assignment inside a scope, and expires what nobody renewed. Nothing here does IO: the caller supplies the instant and persists the grants.
+A campaign (ISO 27001, SOX) has someone review, before a deadline, every grant and role assignment inside a scope, and expires what nobody renewed. The flow does no IO: the caller supplies the instant and persists the grants.
 
 ```rust title="Rust"
 let spec = CampaignSpec::new("2026-q4", ReviewerRule::permission("org.manage", org_resource), "org.manage", org_resource, due_at, 90 * DAY)
@@ -48,7 +48,7 @@ Opening is refused when the opener is anonymous, the deadline is not in the futu
 | Decision | Effect |
 | --- | --- |
 | `Keep` | Certifies the access for the period. The grant is not changed: the certification is the item. |
-| `Revoke` | Becomes a `Mutation` (`Remove` or `RevokeRole`) through the governance with the reviewer as actor, so the invariants and the audit apply. Persist the `grants` and `revoked_role` it returns. |
+| `Revoke` | Becomes a `Mutation` (`Remove` or `RevokeRole`) through the governance with the reviewer as actor, so the invariants and the audit apply. Persist the `grants` it returns and the `role_delta` (`role_deltas` for `close`), applied over the roles you store. |
 | `Delegate` | Hands the item to someone who holds the reviewer permission, with a reason. |
 
 The reviewer needs the campaign's permission and never reviews their own access. [Separation of duties](/docs/governance/separation-of-duties) applies to them: a reviewer who has a clash is refused. Nobody decides from the deadline on.

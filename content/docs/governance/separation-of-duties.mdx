@@ -27,7 +27,7 @@ A `mutually_exclusive` set lists roles or permissions, with a name and a scope: 
 The `SeparationOfDuties` invariant refuses a change that would create an accumulation that did not exist. It sees every way a member is reached: a direct role, an inherited one (`RoleGraph`), a grant or a temporary elevation. The `Violation` names the set and both sides.
 
 - Removing and revoking never create a clash, so a set that is already violated can always be repaired. A `deny` is never read as taking a member away.
-- `with_subjects` adds subjects whose holdings an added grant is also judged against.
+- `with_subjects` adds subjects whose holdings an added grant is also judged against. `with_source` reads the user a grant names, with the roles they hold now, from a `SubjectSource`, and refuses the grant if it cannot. `strict()` refuses a permission-set member for a user it cannot read.
 - `Impact` lists the clashes a change would create in `separation`, whether or not the invariant is on. See [Impact before apply](/docs/governance/impact).
 - `strig lint` reports the sets already violated (`L009`). See [Diff and lint](/docs/tools/diff-lint).
 

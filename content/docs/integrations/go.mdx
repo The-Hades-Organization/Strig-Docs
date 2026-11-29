@@ -3,11 +3,17 @@ title: Go
 description: The engine compiled to WebAssembly and run on wazero, with no cgo.
 ---
 
-`github.com/The-Hades-Organization/Strig/bindings/go` is the Go binding over the same engine and the same JSON `EngineSpec` as the other APIs. It runs the engine compiled to WebAssembly (`crates/strig-wasi`, a plain C ABI with JSON in and out) on [wazero](https://wazero.io), pure Go with no cgo, and the module is embedded with `go:embed`. Go 1.22 or later.
+`github.com/The-Hades-Organization/Strig/bindings/go` is the Go binding over the same engine and the same JSON `EngineSpec` as the other APIs. It runs the engine compiled to WebAssembly (`crates/strig-wasi`, a plain C ABI with JSON in and out) on [wazero](https://wazero.io), pure Go with no cgo. The module is embedded with `go:embed`. It needs Go 1.22 or later.
 
 ```sh title="Shell"
-go get github.com/The-Hades-Organization/Strig/bindings/go@v0.10.0
+go get github.com/The-Hades-Organization/Strig/bindings/go@v1.0.2
 ```
+
+The module lives in a subdirectory, so Go resolves its versions from tags prefixed with that path: each release creates `bindings/go/vX.Y.Z` next to `vX.Y.Z`. Ask for the same `X.Y.Z` as the other packages; `@latest` finds the newest tag.
+
+<Callout kind="note">
+  The Go binding is experimental: it has no semver guarantee yet and can change in a minor version. The error codes, the JSON and the decisions are those of the stable core. See [Versioning](https://github.com/The-Hades-Organization/Strig/blob/main/docs/versioning.md#what-10-guarantees-and-what-is-experimental).
+</Callout>
 
 ## Check and decide
 
@@ -22,7 +28,7 @@ ctx.AddGrant(grant); ctx.RemoveGrant("g1")
 
 request := map[string]any{"subject": subject, "permission": "project.edit", "resource": resource}
 allowed, err := engine.Check(ctx, request)         // (bool, error): an error is never an allow
-decision, err := engine.Decide(ctx, request)       // *Decision{Effect, Reason, Matched, Warnings}
+decision, err := engine.Decide(ctx, request)       // *Decision{Effect, Reason, Matched, Warnings, PolicyHash, PolicyVersion}
 explanation, err := engine.Explain(ctx, request, strig.WithNow(time.Now()))
 many, err := engine.CheckMany(ctx, []any{request, other})
 policy, err := strig.Compile(text)                 // the policy language, no engine needed
