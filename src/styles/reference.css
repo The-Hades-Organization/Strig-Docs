@@ -95,6 +95,10 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* A method or type name stays whole: only the signature column breaks inside words. */
+.api-wide td:first-child code {
+  overflow-wrap: break-word;
+}
 
 /* What the item returns, in the bench note */
 .api-returns {

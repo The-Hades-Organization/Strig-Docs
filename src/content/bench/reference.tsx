@@ -4,7 +4,7 @@ import type { BenchCase, BenchCode, BenchSection, PageBench } from './types';
 
 // The bench of the reference page (content/docs/reference.mdx). Each item with
 // a pick in the text has one section here, holding one case: its signature,
-// examples copied from the published crate strig 0.6.1 (the caption names the
+// examples copied from the published crate strig 1.0.2 (the caption names the
 // file and lines, relative to the crate root), and what it returns. Keep the
 // code byte for byte; the examples call the helpers of the test they come from.
 //
@@ -29,11 +29,11 @@ const ITEMS: Item[] = [
   {
     id: 'decide',
     name: 'Engine::decide',
-    at: 'engine.rs:214',
+    at: 'engine.rs:481',
     sig: "pub fn decide(&self, ctx: &Context<'_>, request: &Request<'_>) -> Decision",
     examples: [
       example(
-        'tests/decisions.rs:103-117',
+        'tests/decisions.rs:132-146',
         `#[test]
 fn owner_can_everything() {
     let owned = project().with_attr("owner", "u1");
@@ -63,14 +63,12 @@ fn owner_can_everything() {
   {
     id: 'builder',
     name: 'Engine::builder',
-    at: 'engine.rs:188',
+    at: 'engine.rs:399',
     sig: 'pub fn builder(catalog: impl Into<Arc<Catalog>>) -> EngineBuilder',
     examples: [
       example(
-        'README.md:71-73',
-        `let engine = Engine::builder(catalog)
-    .override_with(ResourceOwner::new("owner"))
-    .build()?;`,
+        'README.md:66',
+        'let engine = Engine::builder(catalog).build()?;',
       ),
       example(
         'tests/models.rs:166',
@@ -86,11 +84,11 @@ fn owner_can_everything() {
   {
     id: 'check',
     name: 'Engine::check',
-    at: 'engine.rs:210',
+    at: 'engine.rs:448',
     sig: "pub fn check(&self, ctx: &Context<'_>, request: &Request<'_>) -> bool",
     examples: [
       example(
-        'tests/decisions.rs:14-16',
+        'tests/decisions.rs:15-17',
         `fn can(grants: &[Grant], subject: &Subject, key: &str, resource: &Resource) -> bool {
     engine().check(&Context::new(&grants), &Request::new(subject, key, resource))
 }`,
@@ -106,7 +104,7 @@ fn owner_can_everything() {
   {
     id: 'explain',
     name: 'Engine::explain',
-    at: 'engine.rs:232',
+    at: 'engine.rs:541',
     sig: "pub fn explain(&self, ctx: &Context<'_>, request: &Request<'_>) -> Explanation",
     examples: [
       example(
@@ -139,7 +137,7 @@ assert!(steps.contains(&("doc.view", false)));`,
   {
     id: 'checkfor',
     name: 'Engine::check_for',
-    at: 'query.rs:1951',
+    at: 'query.rs:2298',
     sig: "pub fn check_for(&self, ctx: &QueryContext<'_>, resolver: &dyn SubjectResolver, subject: &SubjectRef, permission: &str, resource: &Resource) -> Result<CheckAnswer, QueryError>",
     examples: [
       example(
@@ -162,7 +160,7 @@ assert_eq!(answer.decision.is_allowed(), checked);`,
   {
     id: 'list',
     name: 'Engine::list',
-    at: 'query.rs:1181',
+    at: 'query.rs:1344',
     sig: "pub fn list(&self, ctx: &QueryContext<'_>, subject: &Subject, permission: &str, kind: &str) -> AccessFilter",
     examples: [
       example(
@@ -183,7 +181,7 @@ assert!(filter.is_exact(&layout));`,
   {
     id: 'whocan',
     name: 'Engine::who_can_on',
-    at: 'query.rs:1836',
+    at: 'query.rs:2170',
     sig: "pub fn who_can_on(&self, ctx: &QueryContext<'_>, permission: &str, resource: &Resource) -> Result<WhoCan, QueryError>",
     examples: [
       example(
@@ -205,27 +203,29 @@ assert!(filter.is_exact(&layout));`,
   {
     id: 'decision',
     name: 'Decision',
-    at: 'decision.rs:48',
-    sig: 'pub struct Decision { pub effect: Effect, pub reason: Reason, pub matched: Vec<String>, pub warnings: Vec<String> }',
+    at: 'decision.rs:133',
+    sig: 'pub struct Decision { pub effect: Effect, pub reason: Reason, pub matched: Vec<String>, pub warnings: Vec<String>, pub policy_hash: Option<String>, pub policy_version: Option<String> }',
     examples: [
       example(
-        'README.md:87-88',
-        `let decision = engine.decide(&Context::new(&grants), &Request::new(&dave, "document.invoice.export", &invoice));
-assert!(!decision.is_allowed()); // g2 sits on a more specific step than g1`,
+        'README.md:80-81, 83, 90',
+        `let ctx = Context::new(&grants);
+let export_invoice = engine.decide(&ctx, &Request::new(&dave, "document.invoice.export", &invoice));
+println!("{:?} {:?}", export_invoice.effect, export_invoice.reason);
+// Deny Grant { grant_id: "g2", permission: "document.invoice.export", rank: 1, strategy: "deny_overrides" }`,
       ),
     ],
     label: 'Holds',
     returns: (
       <>
         <code>effect</code>, <code>reason</code>, <code>matched</code> (every grant id that applied, in source order)
-        and <code>warnings</code>. <code>matched</code> and <code>warnings</code> are left out of the JSON when empty.
+        and <code>warnings</code>, then <code>policy_hash</code> and <code>policy_version</code>, which are set only when the engine was built to stamp them. All four are left out of the JSON when empty or unset. The struct is <code>#[non_exhaustive]</code>.
       </>
     ),
   },
   {
     id: 'reason',
     name: 'Reason',
-    at: 'decision.rs:28',
+    at: 'decision.rs:68',
     sig: 'pub enum Reason',
     examples: [
       example(
@@ -258,18 +258,19 @@ fn allow_without_prerequisite_is_denied_with_its_own_reason() {
   {
     id: 'request',
     name: 'Request::new',
-    at: 'decision.rs:16',
+    at: 'decision.rs:47',
     sig: "pub fn new(subject: &'a Subject, permission: &'a str, resource: &'a Resource) -> Self",
     examples: [
       example(
-        'README.md:81-87',
+        'README.md:74-81',
         `let dave = Subject::user("dave").with_role_in("member", Anchor::new("org", "acme"));
 let invoice = Resource::new("document", "d1")
     .within("doc_type", "invoice")
     .within("project", "p1")
     .within("org", "acme");
 
-let decision = engine.decide(&Context::new(&grants), &Request::new(&dave, "document.invoice.export", &invoice));`,
+let ctx = Context::new(&grants);
+let export_invoice = engine.decide(&ctx, &Request::new(&dave, "document.invoice.export", &invoice));`,
       ),
     ],
     returns: (
@@ -281,11 +282,11 @@ let decision = engine.decide(&Context::new(&grants), &Request::new(&dave, "docum
   {
     id: 'grant',
     name: 'Grant::allow',
-    at: 'grant.rs:137',
+    at: 'grant.rs:223',
     sig: 'pub fn allow(id: impl Into<String>, subject: SubjectMatcher, permission: impl Into<String>, target: TargetSelector) -> Self',
     examples: [
       example(
-        'README.md:75-79',
+        'README.md:68-72',
         `let grants = vec![
     Grant::allow("g1", SubjectMatcher::role("member"), "document.export", TargetSelector::kind("org"))
         .scoped(Anchor::new("org", "acme")),
@@ -303,7 +304,7 @@ let decision = engine.decide(&Context::new(&grants), &Request::new(&dave, "docum
   {
     id: 'strategy',
     name: 'Strategy',
-    at: 'strategy.rs:23',
+    at: 'strategy.rs:73',
     sig: "pub trait Strategy: Send + Sync { fn name(&self) -> &'static str; fn combine(&self, candidates: &[Candidate]) -> Option<usize>; fn native(&self) -> Option<NativeStrategy> { None } }",
     examples: [
       example(
@@ -323,11 +324,11 @@ let decision = engine.decide(&Context::new(&grants), &Request::new(&dave, "docum
   {
     id: 'hub',
     name: 'Hub::publish',
-    at: 'src/hub.rs:171',
+    at: 'src/hub.rs:211',
     sig: "pub async fn publish(&self, mut change: Change) -> Result<Change, TransportError>",
     examples: [
       example(
-        'README.md:356-365',
+        'README.md:727-736',
         `let hub = Hub::builder()
     .transport(RedisTransport::new("redis://127.0.0.1/", "strig:changes")?)
     .build();
@@ -349,7 +350,7 @@ let realtime = strig_axum::Realtime::new(hub).with_provider(Arc::new(provider));
   {
     id: 'sse',
     name: 'Realtime::sse',
-    at: 'src/lib.rs:74',
+    at: 'src/lib.rs:90',
     sig: "pub fn sse(&self, subject: Subject, scopes: Vec<Resource>) -> Sse<impl Stream<Item = Result<Event, Infallible>> + use<>>",
     examples: [
       example(
@@ -381,7 +382,7 @@ async fn ws(State(rt): State<Realtime>, upgrade: WebSocketUpgrade) -> impl IntoR
   {
     id: 'redis',
     name: 'RedisTransport::new',
-    at: 'src/lib.rs:39',
+    at: 'src/lib.rs:75',
     sig: "pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>",
     examples: [
       example(
@@ -404,7 +405,7 @@ let _relay = hub.spawn_relay();`,
   {
     id: 'pg',
     name: 'PgTransport::new',
-    at: 'src/lib.rs:64',
+    at: 'src/lib.rs:109',
     sig: "pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>",
     examples: [
       example(
@@ -427,11 +428,11 @@ let _relay = hub.spawn_relay();`,
   {
     id: 'server',
     name: 'DecisionServer::router',
-    at: 'src/server.rs:72',
+    at: 'src/server.rs:149',
     sig: "pub fn router(self) -> Router",
     examples: [
       example(
-        'README.md:385-388',
+        'README.md:809-812',
         `let source = Arc::new(MemorySource::new(Snapshot::new(Arc::new(engine), grants)));
 let router = DecisionServer::new(source).router();
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
@@ -447,11 +448,11 @@ axum::serve(listener, router).await?;`,
   {
     id: 'client',
     name: 'Client::http',
-    at: 'src/client/mod.rs:134',
+    at: 'src/client/mod.rs:222',
     sig: "pub fn http(base_url: impl Into<String>, config: ClientConfig) -> Self",
     examples: [
       example(
-        'README.md:396-404',
+        'README.md:824-832',
         `let config = ClientConfig::default()
     .with_timeout(Duration::from_millis(250))
     .with_breaker(BreakerConfig::default().with_failure_threshold(5).with_open_for(Duration::from_secs(10)));
@@ -472,11 +473,11 @@ if client.check(&request).await.is_allowed() {
   {
     id: 'policy',
     name: 'policy!',
-    at: 'src/lib.rs:59',
+    at: 'src/lib.rs:63',
     sig: "policy!(\"<policy text>\")",
     examples: [
       example(
-        'README.md:12-24',
+        'README.md:1597-1608',
         `use strig_macros::{include_policy, policy};
 
 let inline: strig::dsl::Policy = policy!(r#"
@@ -488,7 +489,6 @@ permission org.read {
   targets = [org]
 }
 "#);
-
 let from_file: strig::dsl::Policy = include_policy!("policies/main.strig");`,
       ),
     ],
@@ -501,10 +501,10 @@ let from_file: strig::dsl::Policy = include_policy!("policies/main.strig");`,
   {
     id: 'jsload',
     name: 'load',
-    at: 'src/index.d.ts:625',
+    at: 'js/src/index.d.ts:1684',
     sig: "export function load(options: { backend: 'native' }): Promise<NativeStrig>\nexport function load(options?: { backend?: 'auto' | 'native' | 'wasm'; wasm?: unknown }): Promise<Strig>",
     examples: [
-      { title: 'Example · README.md:414-420', code: `import { load } from '@the-hades-organization/strig';
+      { title: 'Example · README.md:960-966', code: `import { load } from '@the-hades-organization/strig';
 const { Engine, Context } = await load(); // native on Node/Bun, wasm in the browser
 
 const engine = new Engine(spec); // the same EngineSpec JSON as in Rust
@@ -521,10 +521,10 @@ engine.apply({ actor, current, mutation: { add: grant }, invariants, audit: { le
   {
     id: 'jsauthorize',
     name: 'authorize',
-    at: 'src/express.ts:21',
+    at: 'js/src/express.ts:24',
     sig: "export function authorize<Req = any>(options: AuthorizerOptions<Req>): Handler<Req>",
     examples: [
-      { title: 'Example · README.md:447-457', code: `import { load, scopeFromString } from '@the-hades-organization/strig';
+      { title: 'Example · README.md:1104-1114', code: `import { load, scopeFromString } from '@the-hades-organization/strig';
 import { authorize } from '@the-hades-organization/strig/express';
 
 const { Engine, Context } = await load();
@@ -548,9 +548,9 @@ app.get('/doc/:id', authorize({ ...options, permission: 'document.view' }), hand
     at: 'src/main.rs:6',
     sig: "strig-inspect explain --scenario F --subject S --permission P --resource R",
     examples: [
-      { title: 'Example · README.md:604-605', code: `strig-inspect explain --scenario crates/strig-inspect/examples/scenario.json \\
+      { title: 'Example · README.md:1639-1640', code: `strig-inspect explain --scenario crates/strig-inspect/examples/scenario.json \\
     --subject ben --permission document.view --resource secret`, lang: 'text' },
-      { title: 'Example · README.md:609-624, output', code: `DENIED — ben asks document.view on document:secret → project:roadmap → org:acme → global
+      { title: 'Example · output of the command above', code: `DENIED — ben asks document.view on document:secret → project:roadmap → org:acme → global
 reason: grant no-secret (document.view, step 0) chosen by strategy deny_overrides
 permissions that grant: document.view, project.view
 effective roles: member
@@ -565,11 +565,14 @@ grants (5):
   - pro-export allow document.export → role member on org
       permission not related
   - no-invoice-export deny document.invoice.export → role member on doc_type:invoice
-      permission not related`, lang: 'text' },
+      permission not related
+
+WHY NOT — deny no-secret (document.view) decided
+  1. remove deny no-secret [affects other subjects]`, lang: 'text' },
     ],
     returns: (
       <>
-        The trace of one decision: the resource path, the reason, the roles in force, each override and each grant with its fate. A star marks the grant that decided.
+        The trace of one decision: the resource path, the reason, the roles in force, each override and each grant with its fate. A star marks the grant that decided. After a denial it lists the remedies, with the grant to remove and who else that would affect.
       </>
     ),
   },

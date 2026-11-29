@@ -1,7 +1,7 @@
 import type { PageBench } from './types';
 
 // The bench of the docs home (content/docs/index.mdx). Code and outputs come
-// from Strig 0.6.1; keep them byte for byte.
+// from Strig 1.0.2; keep them byte for byte.
 
 const POLICY = `language rules
 
