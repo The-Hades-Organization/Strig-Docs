@@ -1,0 +1,25 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Strig docs",
+  "description": "Guides, tutorials, comparisons and operations pages for Strig, the authorization library with RBAC, ABAC and ReBAC in one decision engine for Rust, Node, Bun, the browser, Python, Go and the JVM.",
+  "folders": [
+    "content/docs"
+  ],
+  "excludeFolders": [
+    "node_modules",
+    "src",
+    "public",
+    "scripts",
+    "brand"
+  ],
+  "excludeFiles": [
+    "DESIGN.md",
+    "PRODUCT.md"
+  ],
+  "rules": [
+    "Policies are data, not code: grants, conditions, role assignments and relation tuples live in a store, and the policy text is loaded at runtime. Changing them needs no recompile and no deploy.",
+    "The default strategy is DenyOverrides: a deny wins over any allow on the resource path.",
+    "Grants with a validity window, and the time conditions, need the decision instant from Context::at; without it they do not apply.",
+    "For the API of the library itself, use the Strig library (/the-hades-organization/strig) on Context7 or docs.rs."
+  ]
+}
