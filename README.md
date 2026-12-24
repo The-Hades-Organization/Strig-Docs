@@ -1,5 +1,7 @@
 # Strig docs
 
+**English** · [Português (Brasil)](README.pt-BR.md)
+
 Documentation site for [Strig](https://github.com/The-Hades-Organization/Strig), a generic Rust
 authorization library and policy engine with a policy language in three syntaxes (Blocks, Rules and Actors).
 
