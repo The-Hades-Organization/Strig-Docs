@@ -1,5 +1,5 @@
 import { markdownPath } from '../lib/markdown-path';
-import { SITE_NAME, absoluteUrl } from '../lib/site';
+import { SITE_NAME, SOCIAL_IMAGE, absoluteUrl } from '../lib/site';
 
 type SeoProps = {
   /** Page title without the site suffix; omit to use the site name alone. */
@@ -29,9 +29,16 @@ export function Seo({ title, fullTitle, description, path, type = 'article' }: S
       <meta property="og:title" content={full} />
       <meta property="og:description" content={description} />
       <meta property="og:url" content={url} />
-      <meta name="twitter:card" content="summary" />
+      <meta property="og:image" content={SOCIAL_IMAGE.url} />
+      <meta property="og:image:type" content="image/png" />
+      <meta property="og:image:width" content={String(SOCIAL_IMAGE.width)} />
+      <meta property="og:image:height" content={String(SOCIAL_IMAGE.height)} />
+      <meta property="og:image:alt" content={SOCIAL_IMAGE.alt} />
+      <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={full} />
       <meta name="twitter:description" content={description} />
+      <meta name="twitter:image" content={SOCIAL_IMAGE.url} />
+      <meta name="twitter:image:alt" content={SOCIAL_IMAGE.alt} />
       {path === '/' ? (
         // Google Search Console ownership check for strig.vercel.app.
         <meta name="google-site-verification" content="cdi8Lvpn_fmYZAcrkOduSpFz_Xejep20K8IOBgS184w" />
