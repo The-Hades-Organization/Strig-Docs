@@ -70,7 +70,7 @@ rank 0          rank 1           rank 2     rank 3
 
 A role is a name that grants can address. `role editor inherits viewer` gives editors whatever viewers hold. A subject holds a role everywhere or only inside a scope: `user:ana has role editor in project:apollo` holds for resources whose path goes through `project:apollo`.
 
-A grant names who it is for with one of five matchers: `anyone`, `role <name>`, `user <id>`, `principal <id>` and `relation <name>`. A relation grant applies to whoever holds that relation on the step the target matched, read from stored tuples. This page does not follow relations further.
+A grant names who it is for with one of five matchers: `anyone`, `role <name>`, `user <id>`, `principal <id>` and `relation <name>`. A relation grant applies to whoever holds that relation on the step the target matched, read from stored tuples. [Relations](/docs/modeling/relations) covers them.
 
 <BenchRef>The policy, `roles.strig`, is in the bench.</BenchRef>
 
@@ -125,7 +125,7 @@ g-monday: allow role editor to document.view on document when weekday_in ["mon"]
 - **The trace shows the local time it used**, for example `12:30 America/Sao_Paulo (UTC-03:00)`.
 - **Without `tz` nothing changes.** A policy that uses `tz` exports its JSON with `"schema": 3`, so a reader of schema 2 refuses it. See [Upgrading](/docs/upgrading).
 
-The zone database is the default feature `tz` of the `strig` crate. It adds about 0.9 MB to the `.wasm` (2.70 MB to 3.58 MB, 657 KB to 785 KB gzipped). Build with `default-features = false, features = ["audit"]` to leave it out; a `tz` in a policy is then refused at load.
+The zone database is the default feature `tz` of the `strig` crate. It adds about 0.9 MB to the `.wasm` (0.13 MB gzipped). Build with `default-features = false, features = ["audit"]` to leave it out; a `tz` in a policy is then refused at load.
 
 ## Prerequisites
 

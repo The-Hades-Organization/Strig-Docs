@@ -1,0 +1,144 @@
+---
+title: Relations (ReBAC)
+description: Grant access through relationships such as owner, parent folder and group member, with conditions and an expiry on a tuple and tuples that hold for one request.
+---
+
+A role says what a person is. A relation says how a person is tied to one object: Ana is an `editor` of this document, Bob is in the group that can see this folder. Strig stores those facts as **tuples**, and a grant can address whoever holds a relation.
+
+## A complete policy
+
+```rules title="relations.strig"
+language rules
+
+kinds folder, document
+broad org
+
+permission document.view on document
+permission document.edit on document depends_on document.view
+
+g-view: allow relation viewer to document.view on document
+g-edit: allow relation editor to document.edit on document
+
+relation group#member = this
+relation folder#viewer = this
+relation document#parent = this
+relation document#banned = this
+relation document#editor = this
+relation document#viewer = (this | editor | parent->viewer) - banned
+
+user:ana
+user:bob
+user:cleo
+user:dan has attr clearance = 3
+
+tuple document:spec#editor@user:ana
+tuple document:spec#parent@folder:plans
+tuple folder:plans#viewer@group:legal#member
+tuple group:legal#member@user:bob
+tuple document:spec#viewer@user:dan with min = 2 when subject.clearance >= tuple.min until 2027-01-01
+```
+
+- **A tuple** is `object#relation@subject`. The subject is one user (`user:bob`), an object (`folder:plans`), or everyone who holds a relation on an object (`group:legal#member`). `user:*` stands for every user.
+- **A relation line** says how a relation is computed. `this` reads the stored tuples, `editor` adds the editors, and `parent->viewer` walks to the parent folder and takes its viewers. `- banned` removes whoever is banned.
+- **A grant** to `relation viewer` applies to whoever holds `viewer` on the step its target matched, here the document.
+
+The [policy language](/docs/policy-language#relation-rewrites) lists every rewrite form.
+
+## Ask it
+
+```js title="ask.mjs"
+import { readFileSync } from 'node:fs';
+import { load, scopeFromString } from '@the-hades-organization/strig';
+
+const { compile, Engine, Context } = await load();
+const policy = compile(readFileSync('relations.strig', 'utf8'), { file: 'relations.strig' });
+const { catalog, roles, relations, strategy } = policy;
+const engine = new Engine({ catalog, roles, relations, strategy });
+const context = new Context({ grants: policy.grants, tuples: policy.tuples });
+
+const resource = scopeFromString('document:spec/org:acme');
+const now = Date.UTC(2026, 11, 1);
+const ask = (id, permission, extra = {}, instant = now) => {
+  const subject = policy.subjects.find((s) => s.id === id);
+  return engine.check(context, { subject, permission, resource, ...extra }, instant);
+};
+
+console.log('ana edits ', ask('ana', 'document.edit'));
+console.log('bob views ', ask('bob', 'document.view'));
+console.log('bob edits ', ask('bob', 'document.edit'));
+console.log('cleo views', ask('cleo', 'document.view'));
+console.log('dan views ', ask('dan', 'document.view'));
+console.log('dan, 2027 ', ask('dan', 'document.view', {}, Date.UTC(2027, 0, 1)));
+
+const contextualTuples = [
+  {
+    object: { kind: 'group', id: 'legal' },
+    relation: 'member',
+    subject: { object: { kind: 'user', id: 'cleo' } },
+  },
+];
+console.log('cleo, once', ask('cleo', 'document.view', { contextualTuples }));
+console.log('cleo again', ask('cleo', 'document.view'));
+```
+
+```text title="Output"
+ana edits  true
+bob views  true
+bob edits  false
+cleo views false
+dan views  true
+dan, 2027  false
+cleo, once true
+cleo again false
+```
+
+This ran against `@the-hades-organization/strig` 1.0.2. Bob reaches the document in three steps: Bob is in `group:legal`, the group views `folder:plans`, and the folder is the parent of the document. No grant names Bob.
+
+## Conditions and expiry on a tuple
+
+<VersionBadge version="1.0.0" />
+
+A tuple can carry a condition and an end date. Dan's says: a viewer while the clearance is at least `min`, until 2027.
+
+| Clause | JSON field | Meaning |
+| --- | --- | --- |
+| `with min = 2` | `params` | Values stored with the tuple, read as `tuple.min` |
+| `when <condition>` | `condition` | The condition language of a grant, over `subject.`, `resource.`, `env.` and `tuple.` |
+| `until <date>` | `expiresAt` | The first instant it no longer holds, in milliseconds in JSON |
+
+In Rust, use `Tuple::new(...).when(condition).with_param("min", 2).expires_at(ms)`.
+
+- **A tuple that is not in force opens nothing.** That covers a false condition, a condition that cannot be evaluated and an expiry that has passed.
+- **An expiry needs the instant of the decision.** Without one, a tuple with an expiry does not hold. In JavaScript, pass it as the last argument of `check`, or set it on the context.
+- **On the removed side of a `-`, a tuple works the other way.** A ban that expired, or whose condition is false, is over, and access comes back. A ban the engine cannot evaluate, because an attribute or the instant is missing, denies.
+- **Writing a tuple again replaces it.** Its identity is the object, the relation and the subject, so the new condition and expiry take the place of the old ones.
+
+## Tuples for one request
+
+<VersionBadge version="1.0.0" />
+
+Some facts are known only now, such as a team chosen for the session. Send them as **contextual tuples**: they hold for that request and are never stored. In the example, Cleo is in the group for one question and not for the next.
+
+| Where | How |
+| --- | --- |
+| Rust | `Context::with_contextual_tuples(&tuples)`, and the same on `QueryContext` for `list`, `who_can`, `who_can_on` and `access_of` |
+| JavaScript, Python, Java | `contextualTuples` in the request, or in the `options` of `list`, `whoCan`, `whoCanOn`, `accessOf` and `checkFor` |
+| Go | `contextualTuples` in the request, and `WithContextualTuples` for `List` and `WhoCan` |
+| Decision server | `contextualTuples` in the body of the `/v1` routes ([Decision server](/docs/integrations/server#contextual-tuples)) |
+
+<Callout kind="warning">
+  Build contextual tuples in your own code, never from what an end user sends. One with the identity of a stored tuple replaces it, so it can lift a ban.
+</Callout>
+
+## Where tuples live
+
+`Context` takes tuples from memory. [Postgres](/docs/storage/postgres) and [Redis](/docs/storage/redis) store them, and the [decision server](/docs/operations/running-the-server) writes them through its API.
+
+## Limits
+
+A check cuts cycles and stops at 32 levels (`max_relation_depth`) and at 10,000 nodes (`max_relation_nodes`, on the Rust builder). Past either limit the check is not decided, and the grant does not apply.
+
+## Where to go next
+
+- Bring a relationship model you already have: [Importing Casbin and OpenFGA](/docs/tools/importers).
+- Every type and store: [Reference](/docs/reference#relations).

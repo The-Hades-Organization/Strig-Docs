@@ -119,7 +119,7 @@ Five types stay exhaustive on purpose: `Effect`, `PendingStatus`, `TupleSubject`
 | Rust (MSRV) | 1.88 | A minor version only, never a patch. The MSRV stays at least six months old and the changelog announces it. |
 | Node and Bun | Node 18.17 or newer, Bun 1.1 or newer | A major version, unless the runtime has been end-of-life for more than six months. |
 | Python | 3.9 or newer. One `abi3` wheel per platform covers every later version: `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`. The source distribution builds anywhere with a Rust toolchain. | As Node. |
-| Go | 1.22 or newer | As Node. |
+| Go | 1.22 or newer in 1.0.2, 1.25 or newer from the [next release](#next-release) | As Node. |
 | Java | 17 or newer, and Kotlin on any version that targets it | As Node. |
 | Browsers | Current evergreen browsers, through the `browser` export and the WebAssembly backend | A major version. |
 
@@ -143,6 +143,19 @@ How the warning reaches you:
 
 Changes made before this policy, such as the `needs` to `depends_on` rename in 0.5.0, were breaking at once. From now on a rename goes through the steps above. Nothing is deprecated at 1.0.
 
+## Next release
+
+These changes are on `main` and not published yet.
+
+- **The Go module needs Go 1.25 or newer.** It was 1.22. Go 1.22 to 1.24 have been end-of-life for more than six months, so the table above allows dropping them. Update Go before you upgrade the module.
+- **`serde_json` moves to 1.0.157** in the native modules, the WebAssembly builds and `strig-server`. It fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 (a stack overflow when parsing untrusted input) and RUSTSEC-2026-0659. A Rust application gets the fix without waiting, with `cargo update -p serde_json`.
+- **A closed `PermissionClient` denies** every decision until it connects again. In 1.0.2 it keeps answering from the last capabilities it received.
+- **A relation tuple refused as invalid no longer changes the `Context`** it was added to, in Node, WebAssembly and Python.
+- **`verifyAuditChain` in JavaScript also accepts the `audit` record that `apply` returns.**
+- **RFC 3161 timestamps signed with an RSA key under 1024 bits are refused.**
+
+The [changelog](https://github.com/The-Hades-Organization/Strig/blob/main/CHANGELOG.md) has the full list under Unreleased.
+
 ## 1.0.2
 
 Nothing to change in code. Two fixes can change what an input does:
@@ -154,7 +167,7 @@ Error messages that were still in Portuguese are in English. Match on the `error
 
 ## 1.0.1
 
-Nothing to change. The release publishes the container images (`ghcr.io/the-hades-organization/strig-server`), which 1.0.0 shipped without. `strig convert` keeps a comment on a rule that wraps onto continuation lines, so the converted text reads back as the same policy.
+Nothing to change. The release publishes the container images (`ghcr.io/the-hades-organization/strig-server`), which 1.0.0 shipped without. The syntax conversion (`strig::dsl::convert` in Rust, `convert` in the bindings) keeps a comment on a rule that wraps onto continuation lines, so the converted text reads back as the same policy.
 
 ## 1.0.0
 

@@ -26,10 +26,15 @@ let _follower = store.follow(hub.subscribe(), move || connect(&url), Duration::f
 
 ## The engine reads a snapshot
 
-The core does no IO and `GrantSource` is synchronous, so `PgStore::load` reads the tables once and the engine decides from memory. The snapshot reloads when the transport delivers a `Change` (grants, tuples or a resync).
+The core does no IO and `GrantSource` is synchronous, so `PgStore::load` reads the tables once and the engine decides from memory. When the transport delivers a `Change`, `follow` brings the snapshot up to date:
+
+- A change that names one grant or one tuple reads that row and updates the snapshot in place.
+- A resync, a receiver that fell behind and a notice that names nothing reload the tables.
+
+The [benchmarks](/docs/benchmarks) compare the two. In both cases:
 
 - A store always starts loaded, so the engine never decides over an empty set that lacks a deny.
-- If a reload fails, the previous snapshot stays and `is_stale()` turns `true`. Put it in your readiness probe.
+- If a read fails, the previous snapshot stays and `is_stale()` turns `true`. Put it in your readiness probe.
 - The snapshot holds every grant and tuple. Size it for that. For a large tuple set, answer `TupleStore` from your own indexed query.
 
 ## Write a change and notify in one transaction
@@ -47,7 +52,7 @@ commit_mutation(&tx, "strig:changes", &mutation).await?; // writes the rows and 
 tx.commit().await?;                                     // the notice leaves only now
 ```
 
-`lock_governance` comes first so two instances never judge a change against the same stale set. `commit_mutation` writes what the `Mutation` changes and sends its `NOTIFY` in the same transaction: the notice goes out if, and only if, the change commits. Other instances reload when it arrives.
+`lock_governance` comes first so two instances never judge a change against the same stale set. `commit_mutation` writes what the `Mutation` changes and sends its `NOTIFY` in the same transaction: the notice goes out if, and only if, the change commits. Other instances update their snapshot when it arrives.
 
 For a write you made yourself, call `strig_postgres::notify(&tx, channel, &change)` inside that transaction. The transport side is in [Revisions and real time](/docs/storage/consistency).
 

@@ -1,0 +1,94 @@
+---
+title: Next.js and Tauri
+description: Load the WebAssembly engine on the client only, tell "loading" from "denied", and serve the .wasm file from Next.js, Vite or a Tauri window.
+---
+
+<VersionBadge version="1.0.0" />
+
+In the browser the engine is a `.wasm` file that takes a moment to load. `StrigEngineProvider` loads it on the client only, and every check denies until it is ready. The server render and the first client render give the same result, so hydration matches.
+
+As everywhere in the frontend, these decisions shape the interface. The server still decides on every operation.
+
+## Next.js
+
+Create the client once the engine is loaded, in a Client Component:
+
+```tsx title="app/access.tsx"
+'use client';
+import type { ReactNode } from 'react';
+import type { Strig } from '@the-hades-organization/strig';
+import { PermissionClient } from '@the-hades-organization/strig/client';
+import {
+  StrigEngineProvider,
+  useCanState,
+} from '@the-hades-organization/strig/react';
+import { doc, project, spec } from '../lib/policy';
+
+const create = (strig: Strig) =>
+  new PermissionClient({
+    url: '/strig/stream',
+    scopes: [project],
+    strig,
+    engine: new strig.Engine(spec),
+  });
+
+export function Access({ children }: { children: ReactNode }) {
+  return <StrigEngineProvider create={create}>{children}</StrigEngineProvider>;
+}
+
+export function EditButton() {
+  const { allowed, ready } = useCanState('document.edit', doc);
+  if (!ready) return <span>Loading…</span>; // no final answer yet
+  return allowed ? <button>Edit</button> : null;
+}
+```
+
+Here `lib/policy` is your own module, with the engine spec and the resources. Keep `create` outside the component, so the client is built once.
+
+| Hook | Answers |
+| --- | --- |
+| `useCan` | `true` or `false`. It denies while the engine loads, on the server and after a failed load. |
+| `useCanState` | `{ allowed, ready }`. `ready` is `false` until the client is connected. After a failed load it is `true`, with `allowed` `false`. |
+| `useStrigEngine` | `{ status, strig, error }`, with `status` `loading`, `ready` or `error`. |
+
+- **Server Components** can import `Can` and the provider without a wrapper file: the `/react` entry starts with `'use client'`.
+- **On the server**, `@the-hades-organization/strig` resolves to the native module. Use it there for the decisions that guard your data, and keep that import out of Client Components. A type import, as above, is fine.
+
+A full version is in [`examples/nextjs`](https://github.com/The-Hades-Organization/Strig/tree/main/examples/nextjs).
+
+## Tauri
+
+The window serves your files from its own protocol. Import the `.wasm` as a URL and load it before the first render:
+
+```ts title="src/main.ts"
+import { load, loaded } from '@the-hades-organization/strig';
+import wasm from '@the-hades-organization/strig/wasm?url'; // Vite
+
+await load({ wasm });
+
+const strig = loaded(); // the engine, or undefined before the load
+```
+
+Add `'wasm-unsafe-eval'` to `script-src` in the content security policy of `tauri.conf.json`, or the window refuses to compile the module.
+
+A full version is in [`examples/tauri`](https://github.com/The-Hades-Organization/Strig/tree/main/examples/tauri). Its frontend was tested in a headless browser; the project's checks do not run `tauri build`.
+
+## The .wasm file
+
+`@the-hades-organization/strig/wasm` points at the file. Next.js with webpack and Vite emit it on their own. To choose the address yourself, copy it to `public/` and pass it to `load({ wasm })`.
+
+| Call | Use it when |
+| --- | --- |
+| `load()` | Most apps. One extra request: 6.8 MB, or 1.5 MB with gzip, in 1.0.2. |
+| `loadSync({ wasm: bytes })` | The bytes are already in memory. It compiles on the calling thread, and browsers limit that for large modules on the main thread. |
+| `loadSync({ wasm: module })` | You hold a `WebAssembly.Module` compiled elsewhere, such as in a worker. |
+
+- **A wrong MIME type** does not break the load: it falls back to reading the bytes.
+- **A failed `load()`** rejects and allows nothing. It is not cached, so you can call it again.
+- **`loadSync` during a `load()`** throws. Wait for the `load()` that is running.
+- **On Node**, `loadSync()` loads the native module and `loadSync({ wasm })` throws. Use `load({ backend: 'wasm' })`.
+
+## Where to go next
+
+- The hooks, `Can` and the Angular binding: [React and Angular](/docs/integrations/frontend).
+- The stream the client reads: [Revisions and real time](/docs/storage/consistency).
