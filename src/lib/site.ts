@@ -17,3 +17,11 @@ export function absoluteUrl(path: string): string {
   const clean = path.startsWith('/') ? path : `/${path}`;
   return clean === '/' ? `${SITE_URL}/` : `${SITE_URL}${clean.replace(/\/+$/, '')}`;
 }
+
+// Link preview image, copied from assets/social-preview.png of the Strig repository.
+export const SOCIAL_IMAGE = {
+  url: absoluteUrl('/social-preview.png'),
+  width: 1280,
+  height: 640,
+  alt: 'Strig: who can do what, and why. RBAC, ABAC and ReBAC, one decision engine for Rust.',
+};
