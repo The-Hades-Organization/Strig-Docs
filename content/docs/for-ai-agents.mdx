@@ -18,7 +18,7 @@ Strig is an authorization library with one decision engine for RBAC, ABAC and Re
 
 Use it when the question is "who can do what to which resource", the rules mix roles, attributes and relations, and you want decisions you can explain and audit.
 
-It does not authenticate anyone. It takes the subject you give it as already established, and it is not an identity provider, a session store or a login flow. The optional decision server does not authenticate its callers either, so put it behind your own authentication.
+It does not authenticate anyone. It takes the subject you give it as already established, and it is not an identity provider, a session store or a login flow. The router of the `strig-server` crate does not authenticate its callers either, so put it behind your own authentication. The `strig-server` binary does, with keys or tokens ([Running strig-server](/docs/operations/running-the-server)).
 
 ## Install
 
@@ -179,5 +179,5 @@ try (Engine engine = new Engine(spec); Context ctx = engine.newContext(Map.of("g
 - [Change policies at runtime](/docs/operations/runtime-policy-changes): what is data, what is code, and how a change reaches running instances.
 - [Reference](/docs/reference) for the Rust API, and [docs.rs](https://docs.rs/strig).
 - [`docs/agents`](https://github.com/The-Hades-Organization/Strig/tree/main/docs/agents) in the repository: five tested recipes from question to code (multi-tenant, document sharing, admin per organization, temporary access, deny overrides).
-- [`packages/strig-mcp`](https://github.com/The-Hades-Organization/Strig/tree/main/packages/strig-mcp): an MCP server that answers `check`, `explain`, `why_not` and `lint` from a policy file.
+- [MCP server](/docs/tools/mcp): `check`, `explain`, `why_not`, `who_can`, `list`, `lint` and `convert` over a policy file, for an assistant.
 - [Security](/docs/security) for reporting a vulnerability.

@@ -45,7 +45,7 @@ The same grants carry all three access-control models.
 
 - **RBAC.** Roles inherit roles, as `editor` inherits `viewer` above.
 - **ABAC.** A grant can carry a condition over `subject.*`, `resource.*` and `env.*`, for example `when subject.dept == "legal"`.
-- **ReBAC.** A grant can apply to whoever holds a relation, such as `editor` on a document, read from tuples you store.
+- **ReBAC.** A grant can apply to whoever holds a relation, such as `editor` on a document, read from tuples you store ([relations](/docs/modeling/relations)).
 
 ## Ask it
 
@@ -117,11 +117,12 @@ The core does no IO, needs no async runtime and compiles to WebAssembly. Everyth
 | Decisions in Node or Bun, native or WebAssembly | `@the-hades-organization/strig` |
 | Decisions in the browser, from the same engine | the WebAssembly build of the same package |
 | Decisions from Python, Go or Java | [`strig-auth`](/docs/integrations/python), [the Go module](/docs/integrations/go), [the JVM artifact](/docs/integrations/jvm) |
-| Decisions for services that do not embed the engine | `strig-server`, an HTTP server with a Rust client that denies when it gets no answer, also shipped as a binary and a container image ([guide](/docs/integrations/server)) |
+| Decisions for services that do not embed the engine | `strig-server`, an HTTP server with a Rust client that denies when it gets no answer, also shipped as a binary and a container image ([library](/docs/integrations/server), [binary](/docs/operations/running-the-server)) |
 | Grants kept in Postgres or Redis | [`strig-postgres` and `strig-redis`](/docs/storage/postgres) |
 | Permission changes pushed to clients as they happen | `strig-sync`, with Redis or Postgres between instances, and `strig-axum` for SSE and WebSocket |
 | A policy checked while your crate compiles | `strig-macros`: `policy!` and `include_policy!` |
 | A policy tested, diffed and linted in CI | `strig test`, `strig diff`, `strig lint` ([tools](/docs/tools/testing)) |
+| Questions about a policy from an AI assistant | `strig-mcp` ([MCP server](/docs/tools/mcp)) |
 | The trace of a decision, grant simulation and the audit trail | the [inspector](/docs/tools/inspector), in a window or from the terminal |
 
 On top of the decision, Strig covers how permissions change:
@@ -169,6 +170,6 @@ Two things to know before you start:
   Every public name by crate and package, the HTTP API and the error codes.
 </CardLink>
 
-<CardLink href="https://github.com/The-Hades-Organization/Strig/tree/main/playground" title="Playground">
-  Edit a policy and watch the engine answer, in the browser. There is no hosted copy yet; build it from the repository.
+<CardLink href="https://strig-playground.vercel.app" title="Playground">
+  Edit a policy and watch the engine answer, in the browser.
 </CardLink>

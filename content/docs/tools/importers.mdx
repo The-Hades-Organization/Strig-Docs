@@ -100,7 +100,9 @@ The DSL and the JSON of the model are read, and the tuples as JSON, CSV, YAML or
 
 - Types and relations become a `RelationSchema` (`This`, `Computed`, `TupleToUserset`, `Union`, `Intersection`, `Exclusion`).
 - Tuples go to the `TupleStore`, and each relation gets a permission and a grant.
-- Conditions (CEL) are not translated: a model or a tuple that uses one is an error that points at it.
+- Conditions are translated from a subset of CEL: comparisons, `in` over a list, `&&`, `||`, `!`, parentheses and literals. The result is a condition on the [tuple](/docs/modeling/relations#conditions-and-expiry-on-a-tuple). A parameter set in the tuple's `context` is stored with it (`tuple.<name>`), and any other is read from the request (`env.<name>`).
+- Anything else in CEL (method calls, arithmetic, timestamps, maps) is an error that points at it.
+- A tuple written again with the same user, relation and object keeps the last one.
 
 ## How it is tested
 

@@ -1,0 +1,61 @@
+---
+title: MCP server
+description: Let an AI assistant ask a Strig policy who can do what, why, and what would change the answer, over the Model Context Protocol.
+---
+
+`strig-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. It loads one policy and lets an AI assistant ask it questions. It runs over stdio, uses no network, and answers with the same engine as your application, through the npm package.
+
+## Set it up
+
+In Claude Code:
+
+```sh title="Shell"
+claude mcp add strig -- npx -y @the-hades-organization/strig-mcp --policy /path/to/policy.strig
+```
+
+In a client configured by a JSON file, such as Claude Desktop (`claude_desktop_config.json`) or Cursor (`.cursor/mcp.json`):
+
+```json title="JSON"
+{
+  "mcpServers": {
+    "strig": {
+      "command": "npx",
+      "args": ["-y", "@the-hades-organization/strig-mcp", "--policy", "/path/to/policy.strig"]
+    }
+  }
+}
+```
+
+`--policy` takes a `.strig` file, a directory of them, or the canonical JSON of a policy. The `STRIG_POLICY` environment variable does the same. The path never comes from the assistant, and the server does not start when the policy does not load.
+
+## What the assistant can ask
+
+| Tool | Answers |
+| --- | --- |
+| `check` | May this subject do this to this resource? |
+| `explain` | Why: the grants that applied, the overrides and the conditions |
+| `why_not` | What would turn a denial into an allow |
+| `who_can` | Who holds a permission, anywhere or on one resource |
+| `list` | The filter for the resources of a kind the subject can reach |
+| `lint` | Findings about the policy, such as a shadowed grant or an unused role |
+| `convert` | A policy text in another syntax: `blocks`, `rules` or `actors` |
+
+The questions run against the grants, tuples and subjects written in the policy, not against your production data. No tool changes the policy.
+
+Name a subject the policy declares (`user:ana`) or pass a subject object. Write a resource from the most specific step to the broadest: `document:spec/org:acme`. Pass `now` when a grant or a tuple has a validity window.
+
+When the server cannot decide, `check` says so and never allows:
+
+```json title="Output"
+{
+  "allowed": false,
+  "error": "the policy declares no subject user:nobody"
+}
+```
+
+This page was checked against `strig-mcp` 0.1.1.
+
+## Where to go next
+
+- What an assistant needs to write code with Strig: [For AI agents](/docs/for-ai-agents).
+- The same findings in CI: [Diff and lint](/docs/tools/diff-lint).

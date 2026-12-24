@@ -234,7 +234,7 @@ two.strig:3:1: the kind `doc` is listed in target_kinds twice (also at one.strig
   hint: list each kind in one source only
 ```
 
-`strig-inspect fmt <file|dir>` rewrites `.strig` files in the canonical layout of their syntax, and `fmt --check` lists the files that would change and exits with 1. In Rust, `format` and `is_formatted` do the same on text, and in Node, `strig.format` and `strig.isFormatted`. Three other pieces read the language: `strig-macros` checks a policy while your program compiles, with `policy!` and `include_policy!`; `strig-lsp` serves it to an editor ([Language server](/docs/tools/editor)); and the [playground](https://github.com/The-Hades-Organization/Strig/tree/main/playground) edits it in all three syntaxes. `strig test`, `strig diff` and `strig lint` check a policy in CI: see [Tools](/docs/tools/testing).
+`strig-inspect fmt <file|dir>` rewrites `.strig` files in the canonical layout of their syntax, and `fmt --check` lists the files that would change and exits with 1. In Rust, `format` and `is_formatted` do the same on text, and in Node, `strig.format` and `strig.isFormatted`. Three other pieces read the language: `strig-macros` checks a policy while your program compiles, with `policy!` and `include_policy!`; `strig-lsp` serves it to an editor ([Language server](/docs/tools/editor)); and the [playground](https://strig-playground.vercel.app) edits it in all three syntaxes. `strig test`, `strig diff` and `strig lint` check a policy in CI: see [Tools](/docs/tools/testing).
 
 ### Errors
 

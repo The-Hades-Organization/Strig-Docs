@@ -3,7 +3,7 @@ title: "RBAC and ReBAC in TypeScript (Node and Bun): a Strig tutorial"
 description: Add role-based and relationship-based authorization to a Node or Bun service in TypeScript with Strig, protect Express routes and test the decisions.
 ---
 
-This tutorial builds the authorization of a small document API in Node or Bun: roles that inherit each other (RBAC), an owner relation (ReBAC), Express routes that refuse by default, and a test. The code was run against `@the-hades-organization/strig` 1.0.1 on Node 22 and on Bun. It is built from the snippets the package tests, such as the [Express integration](/docs/web-frameworks); the combination into one service is written for this page.
+This tutorial builds the authorization of a small document API in Node or Bun: roles that inherit each other (RBAC), an owner relation (ReBAC), Express routes that refuse by default, and a test. The code was run against `@the-hades-organization/strig` 1.0.2 on Node 22 and on Bun. It is built from the snippets the package tests, such as the [Express integration](/docs/web-frameworks); the combination into one service is written for this page.
 
 ## 1. Install
 
@@ -98,7 +98,7 @@ const server = app.listen(0, async () => {
 });
 ```
 
-Run it and the six calls print their status codes:
+Run it and the five calls print their status codes:
 
 ```text title="Output"
 401 200 403 200 403

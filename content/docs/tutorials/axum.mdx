@@ -3,13 +3,13 @@ title: "Authorization in Axum (Rust): a Strig tutorial"
 description: Add authorization to an Axum service in Rust with Strig. Build the engine once, decide on each request, answer 401 or 403 and test the routes.
 ---
 
-This tutorial puts Strig in front of two Axum routes: anyone with a role may read a document, only editors may change it, and everything else is refused. It was compiled and tested against `strig` 1.0.1 and `axum` 0.8. The engine calls come from the [Rust introduction](/docs) and the reference; the Axum wiring is written for this page.
+This tutorial puts Strig in front of two Axum routes: anyone with a role may read a document, only editors may change it, and everything else is refused. It was compiled and tested against `strig` 1.0.2 and `axum` 0.8. The engine calls come from the [Rust introduction](/docs) and the reference; the Axum wiring is written for this page.
 
 ## 1. Dependencies
 
 ```toml title="Cargo.toml"
 [dependencies]
-strig = "1.0.1"
+strig = "1.0.2"
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 

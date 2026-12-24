@@ -42,7 +42,7 @@ Strig reads the model as DSL or JSON and the tuples as JSON, CSV, YAML or one pe
 strig import openfga model.fga tuples.csv -o ./policy
 ```
 
-Types and relations become a `RelationSchema`, and tuples go to the `TupleStore`. A model or tuple that uses a condition (CEL) is an error that points at it, because Strig does not translate CEL: express the condition in the [policy language](/docs/policy-language), remove it from the model and import again. Then prove the result with `strig test`, as in [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga). [Importing Casbin and OpenFGA](/docs/tools/importers) has the details.
+Types and relations become a `RelationSchema`, and tuples go to the `TupleStore`. Conditions are translated from a subset of CEL (comparisons, `in` over a list, `&&`, `||`, `!`, parentheses and literals). Anything else is an error that points at it: express that condition in the [policy language](/docs/policy-language), remove it from the model and import again. Then prove the result with `strig test`, as in [Migrating from Casbin / OpenFGA](/docs/guides/migrating-from-casbin-openfga). [Importing Casbin and OpenFGA](/docs/tools/importers) has the details.
 
 ## See also
 

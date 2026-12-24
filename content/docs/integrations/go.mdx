@@ -3,7 +3,7 @@ title: Go
 description: The engine compiled to WebAssembly and run on wazero, with no cgo.
 ---
 
-`github.com/The-Hades-Organization/Strig/bindings/go` is the Go binding over the same engine and the same JSON `EngineSpec` as the other APIs. It runs the engine compiled to WebAssembly (`crates/strig-wasi`, a plain C ABI with JSON in and out) on [wazero](https://wazero.io), pure Go with no cgo. The module is embedded with `go:embed`. It needs Go 1.22 or later.
+`github.com/The-Hades-Organization/Strig/bindings/go` is the Go binding over the same engine and the same JSON `EngineSpec` as the other APIs. It runs the engine compiled to WebAssembly (`crates/strig-wasi`, a plain C ABI with JSON in and out) on [wazero](https://wazero.io), pure Go with no cgo. The module is embedded with `go:embed`. Version 1.0.2 needs Go 1.22 or later. The next release needs Go 1.25 ([Upgrading](/docs/upgrading#next-release)).
 
 ```sh title="Shell"
 go get github.com/The-Hades-Organization/Strig/bindings/go@v1.0.2

@@ -3,7 +3,7 @@ title: Change policies at runtime
 description: Grants, conditions, roles and the policy text are data. Change one in a store, a file, a git repository or an S3 object and every instance decides with the change, with no recompile and no deploy.
 ---
 
-You do not recompile or redeploy your program to change a policy. Grants and their conditions, role assignments and relation tuples live in a store such as Postgres or Redis. The policy itself, with its catalog, roles and strategy, is text in the [policy language](/docs/policy-language) or a JSON spec, and the engine is built from it when the process loads it. None of it is compiled into your program. The one piece of code in the picture is a condition function of your own, registered with [`ConditionRegistry::register`](https://docs.rs/strig/1.0.1/strig/struct.ConditionRegistry.html) (see the [reference](/docs/reference)); the [Limits](#limits) section lists what else needs a release.
+You do not recompile or redeploy your program to change a policy. Grants and their conditions, role assignments and relation tuples live in a store such as Postgres or Redis. The policy itself, with its catalog, roles and strategy, is text in the [policy language](/docs/policy-language) or a JSON spec, and the engine is built from it when the process loads it. None of it is compiled into your program. The one piece of code in the picture is a condition function of your own, registered with [`ConditionRegistry::register`](https://docs.rs/strig/1.0.2/strig/struct.ConditionRegistry.html) (see the [reference](/docs/reference)); the [Limits](#limits) section lists what else needs a release.
 
 A change reaches running instances in one of three ways:
 
@@ -17,6 +17,8 @@ A change reaches running instances in one of three ways:
 | A role assignment, a relation tuple | Store | Next read, or a `Change` for caches |
 | The policy: catalog, roles, strategy, overrides | Text or JSON in a directory, git or S3 | Reload by `strig-server`, or a rebuilt `Engine` in your process |
 | A condition function of your own | Your code | A release |
+
+With `strig-server`, the caller sends the roles of the subject in each request: the decision routes do not read the roles in the store.
 
 The sections below take six situations. Each starts from the problem and shows the change.
 
@@ -83,7 +85,7 @@ engine.check(
 
 When Acme's admin raises the limit to 10 000, the stored grant changes and nothing is deployed. A payment of 9 000 is denied before the change and allowed after it, and a payment in another org stays denied.
 
-With `strig-server`, the admin's action is a call to the [write API](https://github.com/The-Hades-Organization/Strig/blob/v1.0.1/docs/server.md#write-api), which is off by default and needs its own `write` key. The body is the same JSON as the Node grant above:
+With `strig-server`, the admin's action is a call to the [write API](/docs/operations/running-the-server#change-grants-over-http), which is off by default and needs its own `write` key. The body is the same JSON as the Node grant above:
 
 ```sh
 curl -X POST localhost:8080/admin/v1/grants \
@@ -252,7 +254,7 @@ workdir = "/var/lib/strig"
 
 Each instance fetches the commit at `main` every 30 seconds, parses and builds the new policy, and swaps it only if it is valid. A broken commit leaves the old policy in force, and `strig_policy_last_reload_ok` goes to `0`, which is the metric to alert on.
 
-The git source runs the `git` program, so use the image variant with the `-git` tag. An S3 object works the same way with `[reload.s3]` (`bucket`, `key`, `region`, `poll_secs`), and a directory with `[policy] dir`. The [server runbook](https://github.com/The-Hades-Organization/Strig/blob/v1.0.1/docs/server.md) has the full configuration.
+The git source runs the `git` program, so use the image variant with the `-git` tag. An S3 object works the same way with `[reload.s3]` (`bucket`, `key`, `region`, `poll_secs`), and a directory with `[policy] dir`. [Running strig-server](/docs/operations/running-the-server) covers the rest of the configuration.
 
 Each decision says which policy decided it. The server stamps the SHA-256 hash of the policy and, if you set `[policy] version`, your label:
 
@@ -401,7 +403,7 @@ const { changes } = strig.diff(before, after, { fixture }); // fixture lists sub
 
 For Ana, a manager, and a payment of 9 000, the answer is `narrowed` (allow became deny). For Dora, a director, the same payment is `widened`. The reviewer sees who is affected before the commit merges. [Diff and lint](/docs/tools/diff-lint) and [Testing a policy](/docs/tools/testing) cover running both in CI.
 
-With `strig-server`, merging the commit is the deploy: the instances reload it within the poll interval. If your process embeds the engine, load the new spec, build a new `Engine` from it with `spec.build()` and swap the one your handlers hold.
+With `strig-server`, merging the commit is the deploy: the instances reload it within the poll interval. With Postgres or Redis, the grants and tuples in the policy files are written only when the store is empty. After that, change them through the store or the write API: an edit in the files does not reach them. If your process embeds the engine, load the new spec, build a new `Engine` from it with `spec.build()` and swap the one your handlers hold.
 
 ## Limits
 

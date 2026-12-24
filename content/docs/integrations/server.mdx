@@ -16,10 +16,10 @@ axum::serve(listener, router).await?;
 The router serves `POST /v1/check`, `/v1/check/batch`, `/v1/list`, `/v1/who` and `/v1/access`, plus `GET /health/live` and `/health/ready`. Grants come from a `DecisionSource`; `MemorySource` holds a `Snapshot` you can `replace`. Decisions use the server's clock. The full contract is in [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/API.md).
 
 <Callout kind="warning">
-  The server does not authenticate and has no rate limit. `/v1/list`, `/v1/who` and `/v1/access` tell whoever reaches the port who can do what. Bind it to a private interface (the example uses `127.0.0.1`) and put it behind a gateway or a service mesh that authenticates the caller and limits the rate.
+  This router does not authenticate and has no rate limit. `/v1/list`, `/v1/who` and `/v1/access` tell whoever reaches the port who can do what. Bind it to a private interface (the example uses `127.0.0.1`) and put it behind a gateway or a service mesh that authenticates the caller and limits the rate.
 </Callout>
 
-You do not have to write a `main`: `strig-serverd` builds the `strig-server` binary, with a TOML configuration, an authenticated write API, `/healthz`, `/readyz` and `/metrics`, policy reload and graceful shutdown. The configuration schema is in [`docs/server.md`](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md). The binary, its container image and the Helm chart are experimental.
+You do not have to write a `main`: `strig-serverd` builds the `strig-server` binary, with a TOML configuration, an authenticated write API, `/healthz`, `/readyz` and `/metrics`, policy reload and graceful shutdown. See [Running strig-server](/docs/operations/running-the-server). The binary, its container image and the Helm chart are experimental.
 
 ### Contextual tuples
 
