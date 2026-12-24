@@ -18,6 +18,8 @@ A change reaches running instances in one of three ways:
 | The policy: catalog, roles, strategy, overrides | Text or JSON in a directory, git or S3 | Reload by `strig-server`, or a rebuilt `Engine` in your process |
 | A condition function of your own | Your code | A release |
 
+With `strig-server`, the caller sends the roles of the subject in each request: the decision routes do not read the roles in the store.
+
 The sections below take six situations. Each starts from the problem and shows the change.
 
 ## A SaaS where each tenant sets its own limits
@@ -401,7 +403,7 @@ const { changes } = strig.diff(before, after, { fixture }); // fixture lists sub
 
 For Ana, a manager, and a payment of 9 000, the answer is `narrowed` (allow became deny). For Dora, a director, the same payment is `widened`. The reviewer sees who is affected before the commit merges. [Diff and lint](/docs/tools/diff-lint) and [Testing a policy](/docs/tools/testing) cover running both in CI.
 
-With `strig-server`, merging the commit is the deploy: the instances reload it within the poll interval. If your process embeds the engine, load the new spec, build a new `Engine` from it with `spec.build()` and swap the one your handlers hold.
+With `strig-server`, merging the commit is the deploy: the instances reload it within the poll interval. With Postgres or Redis, the grants and tuples in the policy files are written only when the store is empty. After that, change them through the store or the write API: an edit in the files does not reach them. If your process embeds the engine, load the new spec, build a new `Engine` from it with `spec.build()` and swap the one your handlers hold.
 
 ## Limits
 

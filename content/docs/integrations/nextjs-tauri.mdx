@@ -51,7 +51,7 @@ Here `lib/policy` is your own module, with the engine spec and the resources. Ke
 | `useCanState` | `{ allowed, ready }`. `ready` is `false` until the client is connected. After a failed load it is `true`, with `allowed` `false`. |
 | `useStrigEngine` | `{ status, strig, error }`, with `status` `loading`, `ready` or `error`. |
 
-- **Server Components** can import `Can` and the provider without a wrapper file: the `/react` entry starts with `'use client'`.
+- **Server Components** can import `Can` without a wrapper file: the `/react` entry starts with `'use client'`. The provider takes a function, `create`, so render it from a Client Component, as above.
 - **On the server**, `@the-hades-organization/strig` resolves to the native module. Use it there for the decisions that guard your data, and keep that import out of Client Components. A type import, as above, is fine.
 
 A full version is in [`examples/nextjs`](https://github.com/The-Hades-Organization/Strig/tree/main/examples/nextjs).

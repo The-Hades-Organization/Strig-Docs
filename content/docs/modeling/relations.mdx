@@ -110,7 +110,7 @@ In Rust, use `Tuple::new(...).when(condition).with_param("min", 2).expires_at(ms
 
 - **A tuple that is not in force opens nothing.** That covers a false condition, a condition that cannot be evaluated and an expiry that has passed.
 - **An expiry needs the instant of the decision.** Without one, a tuple with an expiry does not hold. In JavaScript, pass it as the last argument of `check`, or set it on the context.
-- **On the removed side of a `-`, a tuple works the other way.** A ban that expired, or whose condition is false, is over, and access comes back. A ban the engine cannot evaluate, because an attribute or the instant is missing, denies.
+- **On the removed side of a `-`, a tuple works the other way.** A ban that expired, or whose condition is false, is over, and access comes back. A ban the engine cannot evaluate, because an attribute or the instant is missing, denies everyone who reaches the object through that relation.
 - **Writing a tuple again replaces it.** Its identity is the object, the relation and the subject, so the new condition and expiry take the place of the old ones.
 
 ## Tuples for one request
@@ -122,7 +122,9 @@ Some facts are known only now, such as a team chosen for the session. Send them 
 | Where | How |
 | --- | --- |
 | Rust | `Context::with_contextual_tuples(&tuples)`, and the same on `QueryContext` for `list`, `who_can`, `who_can_on` and `access_of` |
-| JavaScript, Python, Java | `contextualTuples` in the request, or in the `options` of `list`, `whoCan`, `whoCanOn`, `accessOf` and `checkFor` |
+| JavaScript | `contextualTuples` in the request, or in the `options` of `list`, `whoCan`, `whoCanOn`, `accessOf` and `checkFor` |
+| Python | `contextualTuples` in the request, or in the `options` of `list`, `who_can`, `who_can_on`, `access_of` and `check_for` |
+| Java | `contextualTuples` in the request, or in the `options` of `list` and `whoCan` |
 | Go | `contextualTuples` in the request, and `WithContextualTuples` for `List` and `WhoCan` |
 | Decision server | `contextualTuples` in the body of the `/v1` routes ([Decision server](/docs/integrations/server#contextual-tuples)) |
 
@@ -136,7 +138,7 @@ Some facts are known only now, such as a team chosen for the session. Send them 
 
 ## Limits
 
-A check cuts cycles and stops at 32 levels (`max_relation_depth`) and at 10,000 nodes (`max_relation_nodes`, on the Rust builder). Past either limit the check is not decided, and the grant does not apply.
+A check cuts cycles and stops at 32 levels (`max_relation_depth`) and at 10,000 nodes (`max_relation_nodes`, on the Rust builder). Past either limit the check is not decided: an `allow` does not apply, and a `deny` does.
 
 ## Where to go next
 

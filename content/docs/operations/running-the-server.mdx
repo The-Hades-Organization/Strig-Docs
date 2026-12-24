@@ -102,7 +102,7 @@ Without the key the answer is `401`. This ran against `strig-server` 1.0.2.
 
 ## Configuration
 
-Flags and environment variables override the file. An unknown key is refused, and `--check` or the start reports every problem at once with the key it is about.
+Flags and environment variables override the file. An unknown key is refused. Once the file parses, `--check` or the start reports every problem at once with the key it is about. `--check` does not contact the store.
 
 | Flag | Environment variable | Overrides |
 | --- | --- | --- |
@@ -110,12 +110,14 @@ Flags and environment variables override the file. An unknown key is refused, an
 | `--listen` | `STRIG_LISTEN` | `server.listen` |
 | `--policy-file`, `--policy-dir` | `STRIG_POLICY_FILE`, `STRIG_POLICY_DIR` | `policy.file`, `policy.dir` |
 | `--store` | `STRIG_STORE` | `store.kind` |
-| none | `STRIG_DATABASE_URL`, `STRIG_REDIS_URL` | `store.postgres.url`, `store.redis.url` |
+| `--database-url`, `--redis-url` | `STRIG_DATABASE_URL`, `STRIG_REDIS_URL` | `store.postgres.url`, `store.redis.url` |
 | `--auth-decide` | `STRIG_AUTH_DECIDE` | `auth.decide` |
 | `--allow-unauthenticated` | `STRIG_ALLOW_UNAUTHENTICATED` | `auth.allow_unauthenticated` |
 | `--log-level`, `--log-format` | `STRIG_LOG_LEVEL`, `STRIG_LOG_FORMAT` | `log.level`, `log.format` |
 
-The [server runbook](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md#configuration) lists every key, including TLS, limits, AuthZEN, Envoy, the audit file and OpenTelemetry.
+Prefer the variable for a store URL that carries a password: a flag shows up in the process list.
+
+The [server runbook](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md#configuration) lists every key of the file, including TLS, limits, AuthZEN, Envoy, the audit file and OpenTelemetry.
 
 ## Authentication
 
@@ -140,11 +142,15 @@ A missing or invalid credential is `401`, and a valid one without the scope is `
 
 | `store.kind` | Holds | Use it for |
 | --- | --- | --- |
-| `memory` | Grants and tuples, until the process ends | One instance, or a policy that never changes through the API |
+| `memory` | Grants, tuples and roles, until the process ends | One instance, or a policy that never changes through the API |
 | `postgres` | Grants, tuples and roles, in the tables of [`strig-postgres`](/docs/storage/postgres) | Several instances |
 | `redis` | Grants, tuples and roles, in [`RedisStore`](/docs/storage/redis) | Several instances |
 
-An instance hears about a change made by another at once, and polls every second (`poll_ms`) in case the message is lost.
+An instance sees a change made by another at its next poll, every second by default (`poll_ms`).
+
+<Callout kind="warning">
+  The decision routes do not read stored roles. Read them with `GET /admin/v1/roles/{kind}/{id}` and send them in `subject.roles` of the request.
+</Callout>
 
 ## Change grants over HTTP
 
@@ -158,13 +164,13 @@ The write API is off until you set `write.enabled = true` and an `auth.write` mo
 | `POST` and `DELETE /admin/v1/roles` | Assign or revoke a role, with `{ "subject": ..., "role": ... }` |
 | `GET /admin/v1/roles/{kind}/{id}` | The roles stored for a subject |
 
-Governance judges every change against the rules of the loaded policy, inside the store's lock.
+Governance judges every grant and role change against the rules of the loaded policy, inside the store's lock. Tuple writes are not judged: whoever holds the `write` scope can add or remove any tuple.
 
 | Answer | Meaning |
 | --- | --- |
 | `200` | `{"applied":true,"revision":"strig@2"}`. `applied: false` means nothing changed. |
-| `422` | Refused, with the reasons in `error.violations`. An `id` that already exists is refused too. |
-| `503` | The store could not complete the write. Nothing was applied. |
+| `422` | Refused by governance, with the reasons in `error.violations`. Adding an `id` that exists and removing one that does not are refused too. A body with the wrong shape also gets `422`, as plain text. |
+| `503` | The store could not complete the write, or the server could not read it back. The change may have been applied: read before you retry. |
 
 To read your own write from another instance, send the `revision` back as `x-strig-min-revision`. Audit records go to `audit.path`, or to standard output.
 
@@ -180,11 +186,16 @@ A new policy is parsed and built before it replaces the old one. If it is invali
 
 | Source | Configuration | How it notices |
 | --- | --- | --- |
-| File or directory | `policy.file` or `policy.dir`, `reload.watch_secs` (5) | Modification times |
-| Git | `[reload.git]`: `url`, `reference`, `path`, `workdir`, `poll_secs` (30) | The commit at the reference |
+| File or directory | `policy.file` or `policy.dir`, `reload.watch_secs` (5) | The contents of the files |
+| Git | `[reload.git]`: `url`, `reference`, `path`, `workdir`, `poll_secs` (30) | The contents of the files at the reference |
 | S3 object | `[reload.s3]`: `bucket`, `key`, `region`, `endpoint`, `workdir`, `poll_secs` (30) | The ETag |
 
 Use one source: a local policy and a remote one are exclusive.
+
+What a reload does to the grants and tuples written in the policy files depends on the store:
+
+- **Memory.** The ones in the files replace the ones in the store, so changes made through the API are lost.
+- **Postgres and Redis.** The files fill the store only when it is empty. After that, change grants and tuples through the store or the write API: an edit in the files does not reach them.
 
 ## Health and metrics
 
@@ -192,9 +203,9 @@ Use one source: a local policy and a remote one are exclusive.
 - `/readyz` answers `200` once the policy and the store are loaded and the last store read worked, and `503` otherwise.
 - `/metrics` is Prometheus text.
 
-`server.admin_listen` moves the three to a listener of their own.
+`server.admin_listen` moves the three to a listener of their own. There, `/metrics` is open unless you set `auth.metrics`, so keep that listener private. Without `admin_listen`, `/metrics` follows the mode of `auth.decide` and needs a key with the `metrics` scope.
 
-Alert on two of the metrics: `strig_policy_last_reload_ok == 0`, and a rising `strig_store_refresh_total{outcome="error"}`. The [runbook](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md#health-readiness-and-metrics) lists the rest.
+Alert on two of the metrics: `strig_policy_last_reload_ok == 0`, and a rising `strig_store_refresh_total{outcome="error"}`. The [runbook](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md#health-readiness-and-metrics) lists the rest. In 1.0.2 the first one stays at `0` if you fix a broken policy by restoring the exact text that was in force; it clears when a different valid policy loads, or on a restart.
 
 On `SIGTERM` the server stops accepting and finishes the requests in flight, for up to `shutdown_grace_secs` (30).
 
@@ -224,8 +235,11 @@ The repository has a [Compose file](https://github.com/The-Hades-Organization/St
 ```sh title="Shell"
 helm install strig deploy/helm/strig-server \
   --set secret.values.STRIG_DECIDE_KEY=... \
+  --set secret.values.STRIG_WRITE_KEY=... \
   --set-file config=strig.toml
 ```
+
+Give it your policy with the `policy` value (file name to content) or `policyConfigMap`. The default policy has no grants, so it denies everything.
 
 The chart starts two replicas. With the `memory` store each one keeps its own writes, so use Postgres or Redis when the write API is on.
 
@@ -233,11 +247,11 @@ The chart starts two replicas. With the `memory` store each one keeps its own wr
 
 | Symptom | Cause |
 | --- | --- |
-| It exits at the start with a list | The configuration or the policy was refused. Each line names the key. |
-| `/readyz` stays `503` | The policy did not load or the store is unreachable. The log says which. |
+| It exits at the start | The configuration or the policy was refused, or the store could not be reached. The message says which. |
+| `/readyz` turns `503` | The last read of the store failed. Decisions continue on the last data it read. |
 | `401` on every call | The secret is wrong. |
 | `403` with a valid credential | It lacks the scope of the route group. For a token, check `jwt.scope_claim`. |
-| A policy change does not apply | The new policy is invalid and the old one was kept. |
+| A policy change does not apply | The new policy is invalid and the old one was kept, or the edit is to a grant or tuple and the store is Postgres or Redis. |
 | `git: not found` | The default image has no `git`. Use the `-git` tag. |
 
 ## Where to go next
