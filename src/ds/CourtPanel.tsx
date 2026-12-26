@@ -33,7 +33,7 @@ export function CourtPanel({ cases, note, label = 'Question' }: { cases: CourtCa
           <div className="court-body">
             <div className="court-request">
               <p className="code-frame-cap">Request · Rust</p>
-              <CodeLines code={c.request} lang="rust" />
+              <CodeLines code={c.request} lang="rust" label={`Request in Rust. ${c.question}`} />
             </div>
             <div className="court-ruling">
               <div className="court-seal">

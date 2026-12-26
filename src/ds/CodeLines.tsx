@@ -5,7 +5,7 @@ import { highlight, resolveLanguage } from './highlight';
 export function CodeLines({ code, lang, label }: { code: string; lang: string; label?: string }) {
   const lines = highlight(code, resolveLanguage(lang));
   return (
-    <pre className="code-lines" tabIndex={0} aria-label={label}>
+    <pre className="code-lines" tabIndex={0} role={label ? 'region' : undefined} aria-label={label}>
       <code>
         {lines.map((tokens, index) => (
           <span key={index}>

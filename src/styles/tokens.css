@@ -124,6 +124,7 @@
   --fr-two-code: 1.3fr;
   /* Lines the syntax tabs show before the longest one scrolls */
   --syntax-lines: 17;
+  --w-shot-sm: 56rem; /* a capture of the inspector on a phone, scrolled sideways */
   --t-copy-button: 0.8125rem;
   --t-heading-1-sm: 1.5rem;
   --t-heading-2-sm: 1.375rem;

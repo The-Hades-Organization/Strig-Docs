@@ -320,7 +320,7 @@ export default function HomePage() {
               <p className="code-frame-cap">
                 First decision · Rust<span className="code-frame-file">src/main.rs</span>
               </p>
-              <CodeLines code={FIRST_DECISION} lang="rust" />
+              <CodeLines code={FIRST_DECISION} lang="rust" label="First decision in Rust, src/main.rs" />
             </div>
             <p className="landing-note">
               Save the policy above as <code>policy.strig</code>, next to <code>Cargo.toml</code>. The program asks about
