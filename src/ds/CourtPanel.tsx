@@ -6,7 +6,7 @@ import { Trail, type TrailStep } from './Trail';
 
 export type CourtCase = {
   id: string;
-  // The question as the switcher names it: "Export invoice d1".
+  // The question as the switcher names it: "Invoice d1: denied".
   question: string;
   // The request, in Rust.
   request: string;
@@ -39,7 +39,7 @@ export function CourtPanel({ cases, note, label = 'Question' }: { cases: CourtCa
               <div className="court-seal">
                 <Seal verdict={c.verdict} reason={c.reason} />
               </div>
-              <Trail steps={c.steps} label="Resource path, broad to specific" foot={c.foot} />
+              <Trail steps={c.steps} label="Where the document sits, and the grant at each step" foot={c.foot} />
             </div>
           </div>
         ),

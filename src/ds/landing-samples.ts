@@ -4,7 +4,8 @@
 // asks for the broader key would be allowed what this page shows as denied.
 // Keep every sample byte-identical to what the released engine accepts.
 
-export const REQUEST_DENY = `let dave = Subject::user("dave")
+export const REQUEST_DENY = `// engine and grants come from the policy below
+let dave = Subject::user("dave")
     .with_role_in("member", Anchor::new("org", "acme"));
 let invoice = Resource::new("document", "d1")
     .within("doc_type", "invoice")
@@ -17,7 +18,8 @@ let decision = engine.decide(
 );
 assert!(!decision.is_allowed());`;
 
-export const REQUEST_ALLOW = `let dave = Subject::user("dave")
+export const REQUEST_ALLOW = `// engine and grants come from the policy below
+let dave = Subject::user("dave")
     .with_role_in("member", Anchor::new("org", "acme"));
 let report = Resource::new("document", "d2")
     .within("doc_type", "report")

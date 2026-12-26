@@ -35,18 +35,18 @@ const JSON_LD = JSON.stringify({
   programmingLanguage: 'Rust',
 }).replace(/</g, '\\u003c');
 
-const NO_GRANT = 'No grant on this step.';
+const NO_GRANT = 'No grant here.';
 
 // Both questions were run against strig 1.0.2 with the same two grants.
 const CASES: CourtCase[] = [
   {
     id: 'deny',
-    question: 'Export invoice d1',
+    question: 'Invoice d1: denied',
     request: REQUEST_DENY,
     verdict: 'deny',
     reason: (
       <>
-        <code>g2</code> denies on <code>doc_type:invoice</code>. A deny that applies wins over any allow.
+        <code>g2</code> denies invoice exports to everyone. A deny that applies wins over any allow.
       </>
     ),
     steps: [
@@ -54,7 +54,7 @@ const CASES: CourtCase[] = [
         step: 'org:acme',
         fate: (
           <>
-            <code>g1</code> allows <code>document.export</code>. Overruled by <code>g2</code>.
+            <code>g1</code> allows <code>document.export</code> to members. Overruled by <code>g2</code>.
           </>
         ),
       },
@@ -78,12 +78,12 @@ const CASES: CourtCase[] = [
   },
   {
     id: 'allow',
-    question: 'Export report d2',
+    question: 'Report d2: allowed',
     request: REQUEST_ALLOW,
     verdict: 'allow',
     reason: (
       <>
-        <code>g1</code> allows on <code>org:acme</code>, and no deny applies.
+        <code>g1</code> lets members of <code>acme</code> export documents, and no deny applies.
       </>
     ),
     steps: [
@@ -92,8 +92,7 @@ const CASES: CourtCase[] = [
         decides: 'allow',
         fate: (
           <>
-            <code>g1</code> allows <code>document.export</code> to role <code>member</code> in <code>org:acme</code>.{' '}
-            <strong>Decides.</strong>
+            <code>g1</code> allows <code>document.export</code> to members. <strong>Decides.</strong>
           </>
         ),
       },
@@ -103,7 +102,7 @@ const CASES: CourtCase[] = [
         quiet: true,
         fate: (
           <>
-            No grant on this step. <code>g2</code> sits on <code>doc_type:invoice</code> only.
+            No grant here. <code>g2</code> covers <code>doc_type:invoice</code> only.
           </>
         ),
       },
@@ -128,27 +127,27 @@ type Shot = { id: string; label: string; icon: IconName; src: string; alt: strin
 const INSPECTOR_SHOTS: Shot[] = [
   {
     id: 'decision',
-    label: 'Decision',
+    label: 'Evaluation',
     icon: 'circle-check',
     src: '/media/inspector-evaluate',
-    alt: 'Strig Inspect showing a denied decision, the resource path and every grant with its fate.',
-    caption: 'Every grant, and what became of it. The one that decided is marked.',
+    alt: 'Strig Inspect: ben is denied document.view on a secret document. Of five grants, no-secret is marked as decisive.',
+    caption: 'Every grant, and why it did or didn’t apply. The one that decided is marked.',
   },
   {
     id: 'matrix',
     label: 'Matrix',
     icon: 'panel-top',
     src: '/media/inspector-matrix',
-    alt: 'Strig Inspect showing who can do what on one resource, as a grid.',
-    caption: 'Who can do what on a resource, in one grid. Click a cell for its trace.',
+    alt: 'Strig Inspect: a grid of six permissions for four users on one invoice, each marked yes or no.',
+    caption: 'Every permission for every user on one resource. Click a cell to see why.',
   },
   {
     id: 'audit',
-    label: 'Audit trail',
+    label: 'Audit',
     icon: 'shield-check',
     src: '/media/inspector-audit',
-    alt: 'Strig Inspect listing audit records, a verified hash chain and a re-evaluation.',
-    caption: 'Checks the hash chain, then runs the decisions recorded in detail again against the current policy.',
+    alt: 'Strig Inspect: six audit records with the hash chain intact. The selected decision gets the same answer under the current policy.',
+    caption: 'Checks the hash chain for edited or removed records, then runs the decisions recorded in detail again with the current policy.',
   },
 ];
 
@@ -158,19 +157,19 @@ const FACTS: Fact[] = [
     text: 'If no grant applies, the answer is deny. An allow whose condition can’t be evaluated doesn’t count.',
   },
   {
-    title: 'Three models, one set of grants',
-    text: 'RBAC with inheritance, ABAC with conditions, ReBAC with relation tuples.',
+    title: 'RBAC, ABAC and ReBAC in one policy',
+    text: 'Grant access by role, by attributes such as department or time of day, or by relation, such as being an editor of a document.',
   },
   {
-    title: 'A core that does no IO',
-    text: 'The same engine runs in Rust, in Node and Bun, and in the browser through WebAssembly.',
+    title: 'It runs inside your app',
+    text: 'The core makes no network or disk calls. You store users, roles and grants where you like and pass them in.',
   },
 ];
 
 const EXITS: Exit[] = [
-  { href: LINKS.docs, title: 'Docs', text: 'Concepts, the policy language, the reference.', icon: 'book-open' },
-  { href: LINKS.playground, title: 'Playground', text: 'Runs in your browser, the real engine in WebAssembly.', icon: 'play' },
-  { href: LINKS.github, title: 'GitHub', text: 'Source, issues, changelog.', icon: 'github' },
+  { href: LINKS.docs, title: 'Docs', text: 'Concepts, guides and the API reference.', icon: 'book-open' },
+  { href: LINKS.playground, title: 'Playground', text: 'Edit a policy and see the answers.', icon: 'play' },
+  { href: LINKS.github, title: 'GitHub', text: 'Source, issues and changelog.', icon: 'github' },
   { href: LINKS.crate, title: 'crates.io', text: 'The crate, with API docs on docs.rs.', icon: 'external-link' },
   { href: LINKS.npm, title: 'npm', text: 'Node, Bun and the browser.', icon: 'external-link' },
 ];
@@ -193,16 +192,16 @@ export default function HomePage() {
             claim="May dave export invoice d1?"
             quiet="No. Strig says which grant decided, and where."
           />
-          <CourtPanel cases={CASES} note="Same grants: g1, g2" />
+          <CourtPanel cases={CASES} note="Same two grants (rules): g1, g2" />
           <div className="landing-intro">
             <p className="lead">
-              Strig is an authorization library and policy engine for Rust, with a policy language and a WebAssembly
-              build. Every answer carries its reason. Strig was previously named Themis.
+              Strig is an authorization library for Rust, Node, Bun and the browser. You write rules, called grants, by
+              role, attribute or relation. Your app asks, and Strig answers allow or deny with the reason.
             </p>
             <div className="landing-actions">
-              <a className="button" data-kind="primary" href={LINKS.docs}>
+              <a className="button" data-kind="primary" href={LINKS.getStarted}>
                 <Icon name="book-open" size={18} />
-                Read the docs
+                Get started
               </a>
               <a className="button" href={LINKS.playground}>
                 <Icon name="play-solid" size={18} />
@@ -218,11 +217,12 @@ export default function HomePage() {
               level={2}
               id="landing-policy"
               claim="The same grants, written as policy."
-              quiet="Three syntaxes, one result."
+              quiet="Pick one of three syntaxes."
             />
             <p>
-              Rules reads aloud, Blocks is explicit, Actors groups by who acts. All three parse to the same policy, so
-              dave gets the same two answers.
+              This file holds <code>g1</code> and <code>g2</code> from the decision above. Rules puts one statement on
+              each line, Blocks spells out every field, and Actors groups grants by who they apply to. All three parse to
+              the same policy. <a href={LINKS.syntaxes}>Compare the syntaxes</a>.
             </p>
           </div>
           <SwapTabs
@@ -248,13 +248,13 @@ export default function HomePage() {
           <Clip
             name="/media/playground-tour"
             posterName="/media/playground-poster"
-            title="Recording · the playground, the real engine in WebAssembly"
+            title="Recording of the playground"
             label="Recording of the playground: choosing a case, reading an allow and a deny, switching syntax, and an unknown permission reported with a hint."
             fallbackHref={LINKS.playground}
             fallbackLabel="Open the playground"
           />
           <p className="landing-note">
-            Recorded before 1.0, so it names the old default strategy, <code>most_specific</code>. The default is now{' '}
+            <a href={LINKS.playground}>Try it in the playground</a>. Recorded before 1.0, so it names the old default strategy, <code>most_specific</code>. The default is now{' '}
             <code>deny_overrides</code>.
           </p>
         </section>
@@ -264,7 +264,7 @@ export default function HomePage() {
             level={2}
             id="landing-inspect"
             claim="Read a decision after the fact."
-            quiet="Strig Inspect, in the browser or on the desktop."
+            quiet="Strig Inspect shows how every grant was judged."
           />
           <SwapTabs
             label="Strig Inspect views"
@@ -285,11 +285,12 @@ export default function HomePage() {
             }))}
           />
           <p className="landing-note">
-            Captured before 1.0, so the screens name the old default strategy, <code>most_specific</code>.
+            <a href={LINKS.inspector}>Open Strig Inspect in the browser</a>, with nothing to install, or{' '}
+            <a href={LINKS.inspectorDocs}>build the desktop app</a> from source. Captured before 1.0, so the screens name the old default strategy, <code>most_specific</code>.
           </p>
         </section>
 
-        <section className="landing-sec" aria-label="What holds">
+        <section className="landing-sec" aria-label="How Strig works">
           <Facts items={FACTS} />
         </section>
 
@@ -303,8 +304,11 @@ export default function HomePage() {
             />
             <p className="mute">
               Strig is at 1.0: the Rust and npm APIs and the policy language only break in a major version, security
-              fixes aside. The Python, Go and JVM packages are experimental. The{' '}
-              <a href={LINKS.changelog}>changelog</a> lists each change.
+              fixes aside. The <a href={LINKS.changelog}>changelog</a> lists each change.
+            </p>
+            <p className="mute">
+              Needs Rust 1.88 or Node 18.17, or later. There are also{' '}
+              <a href={LINKS.getStarted}>Python, Go and JVM packages</a>, still experimental.
             </p>
             <div className="landing-copylines">
               <CopyLine command="cargo add strig --features dsl-fs" icon="terminal" label="cargo" />
@@ -319,7 +323,8 @@ export default function HomePage() {
               <CodeLines code={FIRST_DECISION} lang="rust" />
             </div>
             <p className="landing-note">
-              The <code>dsl-fs</code> feature reads <code>.strig</code> files. The policy is the one above.
+              Save the policy above as <code>policy.strig</code>, next to <code>Cargo.toml</code>. The program asks about
+              invoice d1 and prints the answer with its reason. The <code>dsl-fs</code> feature reads the file.
             </p>
           </div>
         </section>
@@ -329,7 +334,7 @@ export default function HomePage() {
         </section>
       </main>
       <footer className="landing-footer">
-        <span>Strig · MIT license</span>
+        <span>Strig · MIT license · Named Themis up to 0.5.0</span>
         <a href={LINKS.github}>GitHub</a>
       </footer>
     </div>
