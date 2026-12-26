@@ -1,6 +1,8 @@
 // The landing's code, as the board shows it: the two hero requests, the hero's grants in the
-// three syntaxes (printed by the strig 0.6.1 parser) and the first program in Rust.
-// Keep every sample byte-identical to what the engine accepts.
+// three syntaxes (printed by the strig 1.0.2 formatter) and the first program in Rust.
+// The policy has one permission on purpose: with a second one that implies the first, an app that
+// asks for the broader key would be allowed what this page shows as denied.
+// Keep every sample byte-identical to what the released engine accepts.
 
 export const REQUEST_DENY = `let dave = Subject::user("dave")
     .with_role_in("member", Anchor::new("org", "acme"));
@@ -11,7 +13,7 @@ let invoice = Resource::new("document", "d1")
 
 let decision = engine.decide(
     &Context::new(&grants),
-    &Request::new(&dave, "document.invoice.export", &invoice),
+    &Request::new(&dave, "document.export", &invoice),
 );
 assert!(!decision.is_allowed());`;
 
@@ -33,15 +35,14 @@ export const POLICY_RULES = `language rules
 kinds doc_type, document, project
 broad org
 
-permission document.export on project, document
-permission document.invoice.export on doc_type, document implied by document.export
+permission document.export on doc_type, document, project
 
 role member
 
 user:dave has role member in org:acme
 
 g1: allow role member to document.export on org in org:acme
-g2: deny anyone to document.invoice.export on doc_type:invoice`;
+g2: deny anyone to document.export on doc_type:invoice`;
 
 export const POLICY_BLOCKS = `language blocks
 
@@ -49,12 +50,7 @@ target_kinds = [doc_type, document, project]
 broad_targets = [org]
 
 permission document.export {
-  targets = [project, document]
-}
-
-permission document.invoice.export {
-  targets = [doc_type, document]
-  implied_by = [document.export]
+  targets = [doc_type, document, project]
 }
 
 role member {
@@ -77,7 +73,7 @@ grant g1 {
 grant g2 {
   effect = deny
   subject = anyone
-  permission = document.invoice.export
+  permission = document.export
   target = doc_type:invoice
 }`;
 
@@ -88,7 +84,7 @@ role member
     allow document.export on org as g1
 
 anyone
-  deny document.invoice.export on doc_type:invoice as g2
+  deny document.export on doc_type:invoice as g2
 
 subject user:dave
   role member in org:acme
@@ -96,8 +92,7 @@ subject user:dave
 catalog
   kinds doc_type, document, project
   broad org
-  document.export on project, document
-  document.invoice.export on doc_type, document implied by document.export`;
+  document.export on doc_type, document, project`;
 
 export const FIRST_DECISION = `use strig::{dsl::fs::read_file, Context, Request, Resource};
 
@@ -114,8 +109,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let decision = engine.decide(
         &Context::new(&policy.grants),
-        &Request::new(dave, "document.invoice.export", &d1),
+        &Request::new(dave, "document.export", &d1),
     );
-    assert!(!decision.is_allowed());
+    println!("{:?} {:?}", decision.effect, decision.reason);
     Ok(())
 }`;

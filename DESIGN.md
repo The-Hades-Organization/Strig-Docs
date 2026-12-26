@@ -133,7 +133,7 @@ real decision with its trail, in Rust, on screen before the first paragraph.
 Web, desktop and phone (layout folds at 80, 64 and 48rem). Light and dark, following the system.
 WCAG 2.2 AA, visible accent focus ring, 44 px targets, full keyboard navigation, no meaning by colour
 alone. Motion: one easing, 120/220/720 ms, all off under `prefers-reduced-motion`. Code is Rust first;
-every API, syntax and output shown must exist in Strig (0.6.1). No third-party product named in copy,
+every API, syntax and output shown must exist in the released Strig (1.0.2). No third-party product named in copy,
 no invented testimonials, numbers or logos. One icon set.
 
 ## Decisions log
@@ -156,9 +156,9 @@ no invented testimonials, numbers or logos. One icon set.
 
 - 2026-11-25 — Landing hero switches between two questions on the same grants (dave exports invoice d1:
   Deny by g2 on `doc_type:invoice`; dave exports report d2: Allow by g1 on `org:acme`) — show both verdicts
-  with real trails; both were run against strig 0.6.1.
+  with real trails; both were run against strig 1.0.2 (rerun on 2026-12-26, one permission in the policy).
 - 2026-11-25 — The landing's policy tabs show the hero's own grants (g1, g2) in Rules, Blocks and Actors,
-  as the 0.6.1 parser prints them — the heading "the same grants" must be literally true.
+  as the 1.0.2 formatter prints them — the heading "the same grants" must be literally true.
 - 2026-11-25 — Doc pages: direction D2, "the bench", recommended and drawn (owner asked to proceed alone):
   prose left, a pinned bench right with the section's example (question, seal, trail, Rust request, output,
   policy); the contents sit in the bar under the section tabs; the page tree moves into a header Pages menu;

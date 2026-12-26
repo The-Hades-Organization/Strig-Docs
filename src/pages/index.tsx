@@ -37,7 +37,7 @@ const JSON_LD = JSON.stringify({
 
 const NO_GRANT = 'No grant on this step.';
 
-// Both questions were run against strig 0.6.1 with the same two grants.
+// Both questions were run against strig 1.0.2 with the same two grants.
 const CASES: CourtCase[] = [
   {
     id: 'deny',
@@ -46,7 +46,7 @@ const CASES: CourtCase[] = [
     verdict: 'deny',
     reason: (
       <>
-        <code>g2</code> denies on <code>doc_type:invoice</code>, the most specific step with a grant.
+        <code>g2</code> denies on <code>doc_type:invoice</code>. A deny that applies wins over any allow.
       </>
     ),
     steps: [
@@ -54,7 +54,7 @@ const CASES: CourtCase[] = [
         step: 'org:acme',
         fate: (
           <>
-            <code>g1</code> allows <code>document.export</code>, which implies the request. Candidate, outranked.
+            <code>g1</code> allows <code>document.export</code>. Overruled by <code>g2</code>.
           </>
         ),
       },
@@ -64,7 +64,7 @@ const CASES: CourtCase[] = [
         decides: 'deny',
         fate: (
           <>
-            <code>g2</code> denies <code>document.invoice.export</code> to anyone. <strong>Decides.</strong>
+            <code>g2</code> denies <code>document.export</code> to anyone. <strong>Decides.</strong>
           </>
         ),
       },
@@ -72,7 +72,7 @@ const CASES: CourtCase[] = [
     ],
     foot: (
       <>
-        Strategy: <code>MostSpecific</code>, the default. On the deciding step, <code>deny</code> wins.
+        Strategy: <code>DenyOverrides</code>, the default. A deny that applies wins at any step.
       </>
     ),
   },
@@ -83,7 +83,7 @@ const CASES: CourtCase[] = [
     verdict: 'allow',
     reason: (
       <>
-        <code>g1</code> allows on <code>org:acme</code>, the only step with a grant.
+        <code>g1</code> allows on <code>org:acme</code>, and no deny applies.
       </>
     ),
     steps: [
@@ -111,7 +111,7 @@ const CASES: CourtCase[] = [
     ],
     foot: (
       <>
-        Strategy: <code>MostSpecific</code>, the default.
+        Strategy: <code>DenyOverrides</code>, the default.
       </>
     ),
   },
@@ -148,14 +148,14 @@ const INSPECTOR_SHOTS: Shot[] = [
     icon: 'shield-check',
     src: '/media/inspector-audit',
     alt: 'Strig Inspect listing audit records, a verified hash chain and a re-evaluation.',
-    caption: 'The hash chain is checked, then each recorded decision is run again against the current policy.',
+    caption: 'Checks the hash chain, then runs the decisions recorded in detail again against the current policy.',
   },
 ];
 
 const FACTS: Fact[] = [
   {
-    title: 'It fails closed',
-    text: 'A condition or relation that cannot be evaluated never opens access. The allow is dropped and the deny applies.',
+    title: 'Denied by default',
+    text: 'If no grant applies, the answer is deny. An allow whose condition can’t be evaluated doesn’t count.',
   },
   {
     title: 'Three models, one set of grants',
@@ -242,17 +242,21 @@ export default function HomePage() {
           <HeadingTwoTone
             level={2}
             id="landing-playground"
-            claim="Change a line. Watch the ruling change."
+            claim="Edit a policy in your browser."
             quiet="The playground runs the real engine."
           />
           <Clip
             name="/media/playground-tour"
             posterName="/media/playground-poster"
             title="Recording · the playground, the real engine in WebAssembly"
-            label="Recording of the playground: choosing a case, reading an allow and a deny, switching syntax, fixing a typo."
+            label="Recording of the playground: choosing a case, reading an allow and a deny, switching syntax, and an unknown permission reported with a hint."
             fallbackHref={LINKS.playground}
             fallbackLabel="Open the playground"
           />
+          <p className="landing-note">
+            Recorded before 1.0, so it names the old default strategy, <code>most_specific</code>. The default is now{' '}
+            <code>deny_overrides</code>.
+          </p>
         </section>
 
         <section className="landing-sec" aria-labelledby="landing-inspect">
@@ -260,7 +264,7 @@ export default function HomePage() {
             level={2}
             id="landing-inspect"
             claim="Read a decision after the fact."
-            quiet="Strig Inspect, on the desktop."
+            quiet="Strig Inspect, in the browser or on the desktop."
           />
           <SwapTabs
             label="Strig Inspect views"
@@ -280,6 +284,9 @@ export default function HomePage() {
               ),
             }))}
           />
+          <p className="landing-note">
+            Captured before 1.0, so the screens name the old default strategy, <code>most_specific</code>.
+          </p>
         </section>
 
         <section className="landing-sec" aria-label="What holds">
@@ -295,11 +302,12 @@ export default function HomePage() {
               quiet="Rust first, then Node, Bun and the browser."
             />
             <p className="mute">
-              Strig is pre-1.0: the API can still change between minor versions. The{' '}
+              Strig is at 1.0: the Rust and npm APIs and the policy language only break in a major version, security
+              fixes aside. The Python, Go and JVM packages are experimental. The{' '}
               <a href={LINKS.changelog}>changelog</a> lists each change.
             </p>
             <div className="landing-copylines">
-              <CopyLine command="cargo add strig" icon="terminal" label="cargo" />
+              <CopyLine command="cargo add strig --features dsl-fs" icon="terminal" label="cargo" />
               <CopyLine command={`npm install ${NPM_PACKAGE}`} icon="terminal" label="npm" />
             </div>
           </div>
@@ -311,8 +319,7 @@ export default function HomePage() {
               <CodeLines code={FIRST_DECISION} lang="rust" />
             </div>
             <p className="landing-note">
-              Reading a <code>.strig</code> file takes two features: <code>cargo add strig --features dsl,dsl-fs</code>.
-              The policy is the one above.
+              The <code>dsl-fs</code> feature reads <code>.strig</code> files. The policy is the one above.
             </p>
           </div>
         </section>
