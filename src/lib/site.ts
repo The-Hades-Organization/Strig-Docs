@@ -10,7 +10,7 @@ export const SITE_TAGLINE =
 
 // Long description: the home page's meta description.
 export const SITE_DESCRIPTION =
-  'Strig is an open-source authorization library. You declare a permission catalog, give the engine your grants, and ask whether a subject may do something to a resource. RBAC, ABAC and ReBAC are evaluated over the same grants. It explains denials (why not), audits every grant change with a hash chain, applies approval, separation-of-duties and temporary-elevation rules, and can push changes to other instances and to the browser in real time. The core does no IO and compiles to WebAssembly; there are bindings for Rust, Node/Bun/browser, Python, Go and JVM, all driven by the same JSON policy spec. MIT licensed.';
+  'Open-source authorization library for Rust, Node, Bun, the browser, Python, Go and the JVM. RBAC, ABAC and ReBAC in one engine, with the reason for each decision.';
 
 /** Absolute URL for a site path such as `/docs/audit` (or `/` for the home). */
 export function absoluteUrl(path: string): string {

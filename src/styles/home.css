@@ -299,6 +299,10 @@
   padding: var(--s-5);
   border-bottom: 1px solid var(--c-line);
 }
+/* The mark keeps its size when the reason wraps. */
+.court-seal .mark {
+  flex: none;
+}
 .court-ruling > .trail {
   flex: 1;
 }
@@ -325,6 +329,10 @@
   color: var(--c-ink);
   font-size: var(--t-code);
   overflow-wrap: anywhere;
+}
+.copy-word {
+  display: inline-block;
+  max-width: 100%;
 }
 .copy-line button {
   display: inline-flex;
@@ -443,7 +451,8 @@
   font-size: var(--t-sm);
 }
 
-/* Facts: verified claims in a grid with 1px hairlines. */
+/* Facts: verified claims in a grid with 1px hairlines. Each cell draws its own line, so an
+   incomplete last row leaves the page colour and not a grey block. */
 .facts,
 .exits {
   display: grid;
@@ -452,8 +461,11 @@
   padding: 0;
   border: 1px solid var(--c-line);
   border-radius: var(--r-3);
-  background: var(--c-line);
   list-style: none;
+}
+.facts li,
+.exits li {
+  box-shadow: 0 0 0 1px var(--c-line);
 }
 .facts {
   grid-template-columns: repeat(auto-fit, minmax(min(var(--w-fact-min), 100%), 1fr));
@@ -572,7 +584,8 @@
   .swap-tabs,
   .court-bar,
   .copy-line button,
-  .clip-wait-text {
+  .clip-wait-text,
+  .shot-frame > img {
     display: none;
   }
   .copy-line {
@@ -580,6 +593,13 @@
   }
   .clip-wait[data-state='loading'] {
     padding: 0;
+  }
+}
+
+/* Wide enough for the npm command and the Rust program to fit without breaking. */
+@media (min-width: 75rem) {
+  #install {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -628,15 +648,39 @@
     padding-left: var(--s-4);
   }
   .court-bar {
-    row-gap: 0;
+    row-gap: var(--s-2);
     padding-bottom: var(--s-3);
   }
   .code-lines {
     padding: var(--s-4);
     font-size: var(--t-xs);
   }
+  /* The policy wraps, so the end of the deny line stays in view. */
+  .syntax .code-lines {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* A capture scaled to the phone is unreadable: it keeps a legible size and scrolls in its frame. */
+  .shot-frame {
+    overflow-x: auto;
+    aspect-ratio: auto;
+  }
+  .shot-frame img {
+    width: var(--w-shot-sm);
+    max-width: none;
+    height: auto;
+    aspect-ratio: var(--ratio-shot);
+  }
+  .court-note {
+    margin-left: 0;
+  }
   .copy-line {
+    gap: var(--s-2);
     width: 100%;
+    padding-left: var(--s-3);
+  }
+  .copy-line code {
+    font-size: var(--t-xs);
   }
   /* The two hero actions stack at one full width */
   .landing-actions {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './icons';
 
 const COPIED_RESET_MS = 1800;
@@ -32,7 +32,15 @@ export function CopyLine({ command, icon, label }: { command: string; icon: Icon
   return (
     <div className="copy-line">
       <Icon name={icon} size={16} />
-      <code>{command}</code>
+      {/* A narrow line breaks between words, never after the dashes of a flag. */}
+      <code>
+        {command.split(' ').map((word, index) => (
+          <Fragment key={index}>
+            {index > 0 ? ' ' : null}
+            <span className="copy-word">{word}</span>
+          </Fragment>
+        ))}
+      </code>
       <button
         type="button"
         onClick={copy}

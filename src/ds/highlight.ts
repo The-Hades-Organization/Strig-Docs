@@ -80,10 +80,10 @@ const DSL_RULES: Rule[] = [
   { pattern: sticky('//.*'), classify: () => 'com' },
   { pattern: sticky('"[^"\\n]*"'), classify: () => 'str' },
   {
-    pattern: sticky('\\b(?:user|org|project|folder|document|doc|role|principal|group|team):[A-Za-z0-9_.-]+'),
+    pattern: sticky('\\b(?:user|org|project|folder|document|doc_type|doc|role|principal|group|team):[A-Za-z0-9_.-]+'),
     classify: () => 'ref',
   },
-  { pattern: sticky('\\bg-[a-z0-9-]+'), classify: () => 'id' },
+  { pattern: sticky('\\bg(?:-[a-z0-9-]+|\\d+\\b)'), classify: () => 'id' },
   { pattern: sticky('\\b[a-z_]+\\.[a-z_]+\\b'), classify: () => 'perm' },
   {
     pattern: sticky('\\b[A-Za-z_][A-Za-z_0-9]*\\b'),
