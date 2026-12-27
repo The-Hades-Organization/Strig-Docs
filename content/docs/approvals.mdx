@@ -37,7 +37,7 @@ const flow = new Approvals(engine, new MemoryPendingStore(), {
 // Ana proposes; the request is kept and expires in an hour.
 const proposed = await flow.propose(ana, { add: grant }, grants, { id: 'req-1', expiresAt: Date.now() + 3_600_000 });
 
-// Caio approves. `persist` runs before the request is marked approved.
+// Caio approves. The decision is recorded, then `persist` runs; if it throws, the request is pending again.
 const done = await flow.approve('req-1', caio, grants, { persist: (r) => saveGrants(r.grants) });
 
 await flow.reject('req-2', caio, 'outside the change window', grants);
@@ -54,15 +54,15 @@ What a call answers:
 | `approve`, `reject` | `{ ok: true, request, grants?, roleDelta? }` when decided. `REFUSED` when the approver is the author, lacks the permission, or the invariants now refuse; the request stays pending. `EXPIRED` when its time came; the request is closed. `NOT_PENDING` when it was already decided. |
 | `expire` | `{ ok: true, expired }` with the requests it closed. |
 
-`persist` is where you save what the approval produced, the grants and, for a role change, the subject. A throw there leaves the request pending, so a failed write never leaves a request marked approved over grants you did not store.
+`persist` is where you save what the approval produced, the grants and, for a role change, the subject. It runs after the decision is recorded, so of two simultaneous approvals only the one that holds is applied. If it throws, the record is taken back and the request is pending again.
 
 `propose`, `resolve` and `expire` also exist on `Engine` itself. They judge and audit but store nothing, so you keep the `request` yourself. `Approvals` is the version that does.
 
 ### Where the requests are kept
 
-`MemoryPendingStore` keeps them in memory. For a store of your own, implement `PendingStore`: `get`, `put` (refuses a taken id), `update` (refuses a request that is no longer pending) and `list`. Errors are `PendingStoreError` with `PENDING_DUPLICATE`, `PENDING_UNKNOWN` or `PENDING_NOT_PENDING`.
+`MemoryPendingStore` keeps them in memory. For a store of your own, implement `PendingStore`: `get`, `put` (refuses a taken id), `update` (refuses a request that is no longer pending) and `list`. Implement the optional `reopen(decided, pending)` too, and `retract(request)` for a break-glass [elevation](/docs/governance/elevation): they take the record back when `persist` throws. Without them the request stays decided with nothing applied, and the change has to be proposed again. Errors are `PendingStoreError` with `PENDING_DUPLICATE`, `PENDING_UNKNOWN` or `PENDING_NOT_PENDING`.
 
-`JsonFileStore` keeps the requests in the same file as the grants (see [JavaScript](/docs/javascript#grants-and-roles-in-a-json-file)). `store.approvePending` persists the grants before it marks the request approved.
+`JsonFileStore` keeps the requests in the same file as the grants (see [JavaScript](/docs/javascript#grants-and-roles-in-a-json-file)). `store.approvePending` writes the decision and the grants in one write, and a failed write leaves the file as it was.
 
 ```js title="JavaScript"
 import { openJsonStore } from '@the-hades-organization/strig/store';
@@ -80,7 +80,7 @@ await flow.propose(ana, { add: grant }, store.grants(), { id: 'req-1' });
 await store.approvePending(flow, 'req-1', caio);
 ```
 
-A file without a `pending` list still reads, and the store version stays 1. If several processes or versions share one store file, upgrade all of them before the first request is proposed.
+A file without a `pending` list still reads, and the list does not change the version of the file. If several processes or versions share one store file, upgrade all of them before the first request is proposed.
 
 ### Role changes
 

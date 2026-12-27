@@ -36,12 +36,16 @@ The star marks the grant that decided. `+` is a candidate that applied, `-` a gr
 
 ## Install
 
-The crate is not on crates.io and is outside the workspace `default-members`. Like `strig-cli` and `strig-lsp`, it is experimental in 1.0 and can change in a minor version. Install it from a clone:
+The crate is not on crates.io and is outside the workspace `default-members`. Like `strig-cli` and `strig-lsp`, it is experimental and can change in a minor version. Install it from a clone:
 
 ```sh title="Shell"
 cargo install --path crates/strig-inspect                          # window and terminal commands
 cargo install --path crates/strig-inspect --no-default-features    # terminal commands only, no gpui
 ```
+
+<Callout kind="note">
+  On Linux and FreeBSD the window depends on `zbus` 5, which has a known denial of service ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html)): a program on the same D-Bus can cut the window off from it. The terminal-only build does not include `zbus`. The fix is followed in [issue 176](https://github.com/The-Hades-Organization/Strig/issues/176).
+</Callout>
 
 ## Commands
 

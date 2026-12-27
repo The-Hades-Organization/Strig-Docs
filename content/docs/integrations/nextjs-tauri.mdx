@@ -54,7 +54,7 @@ Here `lib/policy` is your own module, with the engine spec and the resources. Ke
 - **Server Components** can import `Can` without a wrapper file: the `/react` entry starts with `'use client'`. The provider takes a function, `create`, so render it from a Client Component, as above.
 - **On the server**, `@the-hades-organization/strig` resolves to the native module. Use it there for the decisions that guard your data, and keep that import out of Client Components. A type import, as above, is fine.
 
-A full version is in [`examples/nextjs`](https://github.com/The-Hades-Organization/Strig/tree/main/examples/nextjs).
+A full version is in [`examples/nextjs`](https://github.com/The-Hades-Organization/Strig/tree/v1.2.0/examples/nextjs).
 
 ## Tauri
 
@@ -71,7 +71,7 @@ const strig = loaded(); // the engine, or undefined before the load
 
 Add `'wasm-unsafe-eval'` to `script-src` in the content security policy of `tauri.conf.json`, or the window refuses to compile the module.
 
-A full version is in [`examples/tauri`](https://github.com/The-Hades-Organization/Strig/tree/main/examples/tauri). Its frontend was tested in a headless browser; the project's checks do not run `tauri build`.
+A full version is in [`examples/tauri`](https://github.com/The-Hades-Organization/Strig/tree/v1.2.0/examples/tauri). Its frontend was tested in a headless browser; the project's checks do not run `tauri build`.
 
 ## The .wasm file
 
@@ -79,7 +79,7 @@ A full version is in [`examples/tauri`](https://github.com/The-Hades-Organizatio
 
 | Call | Use it when |
 | --- | --- |
-| `load()` | Most apps. One extra request: 6.8 MB, or 1.5 MB with gzip, in 1.0.2. |
+| `load()` | Most apps. One extra request: 6.8 MB, or 1.5 MB with gzip, in 1.2.0. |
 | `loadSync({ wasm: bytes })` | The bytes are already in memory. It compiles on the calling thread, and browsers limit that for large modules on the main thread. |
 | `loadSync({ wasm: module })` | You hold a `WebAssembly.Module` compiled elsewhere, such as in a worker. |
 

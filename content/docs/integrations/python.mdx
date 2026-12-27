@@ -6,7 +6,7 @@ description: The same engine and the same JSON EngineSpec from Python, as one ab
 `strig-auth` is the Python binding over the same engine and the same JSON `EngineSpec` as the Rust and JavaScript APIs: a native extension (PyO3), one `abi3` wheel per platform for Python 3.9 and later, with type stubs (`py.typed`).
 
 <Callout kind="note">
-  The Python package is experimental: only a `.pyi` snapshot watches it, and it can change in a minor version. The error codes, the JSON and the decisions are those of the stable core. See [Versioning](https://github.com/The-Hades-Organization/Strig/blob/main/docs/versioning.md#what-10-guarantees-and-what-is-experimental).
+  The Python package is experimental: only a `.pyi` snapshot watches it, and it can change in a minor version. The error codes, the JSON and the decisions are those of the stable core. See [Versioning](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/docs/versioning.md#what-10-guarantees-and-what-is-experimental).
 </Callout>
 
 ```sh title="Shell"
@@ -81,7 +81,7 @@ These take synchronous callables with the same contract as the JavaScript hooks:
 
 ## Helpers
 
-`strig.Exclusive(...)`, `strig.verify_audit_chain(records, anchors)` and `strig.audit_estimate(level, records)` mirror the JavaScript ones. `strig.dsl` has `compile`, `print`, `convert`, `format`, `is_formatted`, `load_project` and `load_project_dir`. Governance flows are `engine.impact`, `engine.review_impact`, `engine.elevate` and `engine.recertify`.
+`strig.Exclusive(...)`, `strig.verify_audit_chain(records, anchors)` and `strig.audit_estimate(level, records)` mirror the JavaScript ones. `strig.dsl` has `compile`, `print`, `convert`, `format`, `is_formatted`, `load_project` and `load_project_dir`. Not in Python yet: `allowed_fields`, `explain_fields`, `dsl.diff`, `dsl.lint`, `verify_merkle_inclusion`, `verify_merkle_consistency` and `verify_timestamp`. Governance flows are `engine.impact`, `engine.review_impact`, `engine.elevate` and `engine.recertify`.
 
 To build it from the repository: `pip install maturin && cd crates/strig-python && maturin develop && pytest`.
 

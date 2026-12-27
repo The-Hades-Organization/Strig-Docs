@@ -101,7 +101,7 @@ await flow.closeReview('e2', caio, 'legitimate use', grants); // after a break-g
 
 ## Where it is kept
 
-The elevation is the `elevation` field of the `PendingRequest`, so the stores need no schema change. A decided request is annotated with the revocation or the review through `PendingStore::annotate`; implement it in your own store, because the default refuses. See [Approvals](/docs/approvals) for the stores.
+The elevation is the `elevation` field of the `PendingRequest`, so the stores need no schema change. A decided request is annotated with the revocation or the review through `PendingStore::annotate`; implement it in your own store, because the default refuses. In JavaScript, implement the optional `reopen` and `retract` as well, which undo the record when `persist` throws. See [Approvals](/docs/approvals) for the stores.
 
 In `strig-sync`, `hub.elevation_approved(&request, now)` publishes the `Change` and schedules the expiry notice at `valid_until`; `hub.elevation_revoked(&request)` publishes the revocation.
 

@@ -6,7 +6,7 @@ Site de documentação do [Strig](https://github.com/The-Hades-Organization/Stri
 
 O site é estático. É feito com [Waku](https://waku.gg) (React Server Components), MDX pelo `fumadocs-mdx` e `fumadocs-core` para a árvore de páginas, o sumário e o índice de busca. Não há `fumadocs-ui`: todos os componentes vêm do design system do próprio site.
 
-As páginas em `content/docs` são a documentação do Strig, em inglês. Elas descrevem a versão publicada (1.0.2). Uma mudança que só está na `main` do Strig entra em "Next release", no `content/docs/upgrading.mdx`.
+As páginas em `content/docs` são a documentação do Strig, em inglês. Elas descrevem a versão publicada (1.2.0), e os links para arquivos do repositório do Strig apontam para a tag dela: atualize os dois a cada versão. Uma mudança que só está na `main` do Strig espera a versão que a publica.
 
 ## Como rodar
 

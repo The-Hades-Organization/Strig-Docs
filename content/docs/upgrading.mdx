@@ -1,11 +1,13 @@
 ---
 title: Upgrading
-description: What the 1.0 promise covers, what is still experimental, what breaks a release, how a feature is deprecated, and the steps to move from 0.5 to 1.0 with the code before and after.
+description: What the 1.0 promise covers, what is still experimental, what breaks a release, how a feature is deprecated, and the steps for each release from 0.5 to 1.2.
 ---
 
-From `1.0.0` the public API is frozen. A change that breaks it needs a new major version, a line under **Breaking** in the [changelog](https://github.com/The-Hades-Organization/Strig/blob/main/CHANGELOG.md) and a section on this page. Minor versions add features and deprecations. Patches only fix.
+From `1.0.0` the public API is frozen. A change that breaks it needs a new major version, a line under **Breaking** in the [changelog](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/CHANGELOG.md) and a section on this page. Minor versions add features and deprecations. Patches only fix.
 
 All crates, the npm package, the Python package, the Go module tag and the Java artifact share one version number, and a release bumps them together.
+
+Moving from 1.0? The API does not break, but [1.1.0](#110) has stricter checks that can need a step.
 
 Moving from 0.10? Decisions can change: the default strategy is now `deny_overrides`, so a policy that relied on the old default needs one line ([0.10 → 1.0](#100)). Rust code that names a few types needs an edit too. The JavaScript, Python, Go and Java packages, the policy language, stored data and the audit hash need no code edit.
 
@@ -119,7 +121,7 @@ Five types stay exhaustive on purpose: `Effect`, `PendingStatus`, `TupleSubject`
 | Rust (MSRV) | 1.88 | A minor version only, never a patch. The MSRV stays at least six months old and the changelog announces it. |
 | Node and Bun | Node 18.17 or newer, Bun 1.1 or newer | A major version, unless the runtime has been end-of-life for more than six months. |
 | Python | 3.9 or newer. One `abi3` wheel per platform covers every later version: `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`. The source distribution builds anywhere with a Rust toolchain. | As Node. |
-| Go | 1.22 or newer in 1.0.2, 1.25 or newer from the [next release](#next-release) | As Node. |
+| Go | 1.25 or newer (1.22 before 1.1.0) | As Node. |
 | Java | 17 or newer, and Kotlin on any version that targets it | As Node. |
 | Browsers | Current evergreen browsers, through the `browser` export and the WebAssembly backend | A major version. |
 
@@ -141,20 +143,56 @@ How the warning reaches you:
 | Policy language and JSON | A deprecated keyword or field still parses. The validator reports a warning with the position and the replacement in the hint. |
 | Error codes | A deprecated code keeps being thrown until the major version. The changelog names the code that replaces it. |
 
-Changes made before this policy, such as the `needs` to `depends_on` rename in 0.5.0, were breaking at once. From now on a rename goes through the steps above. Nothing is deprecated at 1.0.
+Changes made before this policy, such as the `needs` to `depends_on` rename in 0.5.0, were breaking at once. From now on a rename goes through the steps above. Nothing is deprecated as of 1.2.0.
 
-## Next release
+## 1.2.0
 
-These changes are on `main` and not published yet.
+No API needs a change in Rust, JavaScript, Python, Go or Java. Two things to know if you run `strig-server`:
 
-- **The Go module needs Go 1.25 or newer.** It was 1.22. Go 1.22 to 1.24 have been end-of-life for more than six months, so the table above allows dropping them. Update Go before you upgrade the module.
-- **`serde_json` moves to 1.0.157** in the native modules, the WebAssembly builds and `strig-server`. It fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 (a stack overflow when parsing untrusted input) and RUSTSEC-2026-0659. A Rust application gets the fix without waiting, with `cargo update -p serde_json`.
-- **A closed `PermissionClient` denies** every decision until it connects again. In 1.0.2 it keeps answering from the last capabilities it received.
-- **A relation tuple refused as invalid no longer changes the `Context`** it was added to, in Node, WebAssembly and Python.
-- **`verifyAuditChain` in JavaScript also accepts the `audit` record that `apply` returns.**
+- **The memory store keeps API writes over a reload.** Grants and tuples written or removed through the write API stay when the policy reloads. If the files bring another version of an entry the API wrote or removed, the reload is refused, the policy in force stays and `strig_policy_last_reload_ok` goes to `0`; the log names the entry. See [Reload the policy](/docs/operations/running-the-server#reload-the-policy).
+- **Stored roles can count in decisions.** They have no effect until you set `store.use_roles = true`. Review what is stored with the new `GET /admin/v1/roles` first. See [Stored roles](/docs/operations/running-the-server#stored-roles).
+
+The VS Code extension needs VS Code 1.91 or newer.
+
+## 1.1.0
+
+The API does not break. Several checks are stricter, so an input that passed before can be refused or denied.
+
+### In every language
+
+- **An access with an end is handed out with an end.** `NoEscalation` refuses a grant or a role assignment that would outlast the actor's own hold on the permission. **Step:** give it a `valid_until` (`validUntil`) no later than the actor's, or have it granted by someone who holds the permission without an end. Lifting a `deny` follows the same rule, for its window and its condition.
+- **A `deny` through a relation applies when its tuple cannot be told.** That is a tuple whose condition misses an attribute, or that has an expiry in a request without an instant. **Step:** send the attributes the conditions read, and the instant. See [Relations](/docs/modeling/relations#conditions-and-expiry-on-a-tuple).
 - **RFC 3161 timestamps signed with an RSA key under 1024 bits are refused.**
 
-The [changelog](https://github.com/The-Hades-Organization/Strig/blob/main/CHANGELOG.md) has the full list under Unreleased.
+### JavaScript
+
+- **Roles in the JSON store belong to a kind.** Roles stored by id alone hold for subjects of kind `user` only. No data is moved. If an id belonged to another kind, move it:
+
+```js title="JavaScript"
+await store.setRoles({ kind: 'service', id: 'ci' }, store.rolesOf('ci'));
+await store.setRoles('ci', []); // unless a user has that id too
+```
+
+The file becomes version 2, which earlier releases refuse, so update every process that opens it first.
+
+- **A pending store of your own should undo a failed `persist`.** `Approvals`, `Elevations.approve` and a break-glass `Elevations.request` record the step before `persist` runs. Implement the optional `reopen` and `retract` ([Approvals](/docs/approvals#where-the-requests-are-kept)).
+- **A closed `PermissionClient` denies** every decision until it connects again, and one whose server lost its source denies until the source is back.
+- **`verifyAuditChain` also accepts the `audit` record that `apply` returns.**
+
+### Go
+
+The module needs Go 1.25 or newer (it was 1.22). Update Go before the module.
+
+### `strig-server`
+
+- **Unknown fields are refused.** A write with one answers `400 unknown_field`, and a JSON policy with one in a grant or a tuple does not load.
+- **The Helm chart moves the probes and `/metrics`** to the `admin` port (8081) in its default configuration. Point your scraper there, with `service.exposeAdmin=true` if it goes through the service. A `config` of your own does not change.
+- **Tokens are checked against `nbf`**, and every token is refused once the key set could not be read for `jwks_max_stale_secs` (3600) past `jwks_ttl_secs`.
+- **Audit records have the `forensic` level**, with a hash chain and the whole actor, attributes included. Start a new `audit.path` file so it verifies from the first line, one per instance. The process needs read permission on it, to continue the chain after a restart.
+- **Idle HTTP/1.1 connections close after 75 seconds.** Give a proxy in front a shorter idle time.
+- **One Postgres operation has 30 seconds to end** (`store.postgres.timeout_ms`), and reading every grant and tuple is one. Raise it for a large base.
+
+The native modules, the WebAssembly builds and `strig-server` are built with `serde_json` 1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. A Rust application gets it with `cargo update -p serde_json`. The [changelog](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/CHANGELOG.md) has the full list.
 
 ## 1.0.2
 

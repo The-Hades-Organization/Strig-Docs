@@ -4,7 +4,7 @@ import type { BenchCase, BenchCode, BenchSection, PageBench } from './types';
 
 // The bench of the reference page (content/docs/reference.mdx). Each item with
 // a pick in the text has one section here, holding one case: its signature,
-// examples copied from the published crate strig 1.0.2 (the caption names the
+// examples copied from the tag v1.2.0 of Strig (the caption names the
 // file and lines, relative to the crate root), and what it returns. Keep the
 // code byte for byte; the examples call the helpers of the test they come from.
 //
@@ -67,7 +67,7 @@ fn owner_can_everything() {
     sig: 'pub fn builder(catalog: impl Into<Arc<Catalog>>) -> EngineBuilder',
     examples: [
       example(
-        'README.md:66',
+        'README.md:79',
         'let engine = Engine::builder(catalog).build()?;',
       ),
       example(
@@ -137,7 +137,7 @@ assert!(steps.contains(&("doc.view", false)));`,
   {
     id: 'checkfor',
     name: 'Engine::check_for',
-    at: 'query.rs:2298',
+    at: 'query.rs:2290',
     sig: "pub fn check_for(&self, ctx: &QueryContext<'_>, resolver: &dyn SubjectResolver, subject: &SubjectRef, permission: &str, resource: &Resource) -> Result<CheckAnswer, QueryError>",
     examples: [
       example(
@@ -160,7 +160,7 @@ assert_eq!(answer.decision.is_allowed(), checked);`,
   {
     id: 'list',
     name: 'Engine::list',
-    at: 'query.rs:1344',
+    at: 'query.rs:1345',
     sig: "pub fn list(&self, ctx: &QueryContext<'_>, subject: &Subject, permission: &str, kind: &str) -> AccessFilter",
     examples: [
       example(
@@ -181,7 +181,7 @@ assert!(filter.is_exact(&layout));`,
   {
     id: 'whocan',
     name: 'Engine::who_can_on',
-    at: 'query.rs:2170',
+    at: 'query.rs:2162',
     sig: "pub fn who_can_on(&self, ctx: &QueryContext<'_>, permission: &str, resource: &Resource) -> Result<WhoCan, QueryError>",
     examples: [
       example(
@@ -207,7 +207,7 @@ assert!(filter.is_exact(&layout));`,
     sig: 'pub struct Decision { pub effect: Effect, pub reason: Reason, pub matched: Vec<String>, pub warnings: Vec<String>, pub policy_hash: Option<String>, pub policy_version: Option<String> }',
     examples: [
       example(
-        'README.md:80-81, 83, 90',
+        'README.md:93-94, 96, 103',
         `let ctx = Context::new(&grants);
 let export_invoice = engine.decide(&ctx, &Request::new(&dave, "document.invoice.export", &invoice));
 println!("{:?} {:?}", export_invoice.effect, export_invoice.reason);
@@ -262,7 +262,7 @@ fn allow_without_prerequisite_is_denied_with_its_own_reason() {
     sig: "pub fn new(subject: &'a Subject, permission: &'a str, resource: &'a Resource) -> Self",
     examples: [
       example(
-        'README.md:74-81',
+        'README.md:87-94',
         `let dave = Subject::user("dave").with_role_in("member", Anchor::new("org", "acme"));
 let invoice = Resource::new("document", "d1")
     .within("doc_type", "invoice")
@@ -286,7 +286,7 @@ let export_invoice = engine.decide(&ctx, &Request::new(&dave, "document.invoice.
     sig: 'pub fn allow(id: impl Into<String>, subject: SubjectMatcher, permission: impl Into<String>, target: TargetSelector) -> Self',
     examples: [
       example(
-        'README.md:68-72',
+        'README.md:81-85',
         `let grants = vec![
     Grant::allow("g1", SubjectMatcher::role("member"), "document.export", TargetSelector::kind("org"))
         .scoped(Anchor::new("org", "acme")),
@@ -328,7 +328,7 @@ let export_invoice = engine.decide(&ctx, &Request::new(&dave, "document.invoice.
     sig: "pub async fn publish(&self, mut change: Change) -> Result<Change, TransportError>",
     examples: [
       example(
-        'README.md:727-736',
+        'docs/guide/storage-and-real-time.md:43-52',
         `let hub = Hub::builder()
     .transport(RedisTransport::new("redis://127.0.0.1/", "strig:changes")?)
     .build();
@@ -354,7 +354,7 @@ let realtime = strig_axum::Realtime::new(hub).with_provider(Arc::new(provider));
     sig: "pub fn sse(&self, subject: Subject, scopes: Vec<Resource>) -> Sse<impl Stream<Item = Result<Event, Infallible>> + use<>>",
     examples: [
       example(
-        'src/lib.rs:9-24, doc example',
+        'src/lib.rs:17-32, doc example',
         `use axum::{Router, extract::{Query, State, WebSocketUpgrade}, routing::get, response::IntoResponse};
 use strig::Subject;
 use strig_axum::Realtime;
@@ -386,7 +386,7 @@ async fn ws(State(rt): State<Realtime>, upgrade: WebSocketUpgrade) -> impl IntoR
     sig: "pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>",
     examples: [
       example(
-        'src/lib.rs:7-13, doc example',
+        'src/lib.rs:19-25, doc example',
         `use strig_sync::Hub;
 use strig_redis::RedisTransport;
 
@@ -409,7 +409,7 @@ let _relay = hub.spawn_relay();`,
     sig: "pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>",
     examples: [
       example(
-        'src/lib.rs:7-13, doc example',
+        'src/lib.rs:19-25, doc example',
         `use strig_sync::Hub;
 use strig_postgres::PgTransport;
 
@@ -432,7 +432,7 @@ let _relay = hub.spawn_relay();`,
     sig: "pub fn router(self) -> Router",
     examples: [
       example(
-        'README.md:809-812',
+        'docs/guide/server.md:10-13',
         `let source = Arc::new(MemorySource::new(Snapshot::new(Arc::new(engine), grants)));
 let router = DecisionServer::new(source).router();
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
@@ -452,7 +452,7 @@ axum::serve(listener, router).await?;`,
     sig: "pub fn http(base_url: impl Into<String>, config: ClientConfig) -> Self",
     examples: [
       example(
-        'README.md:824-832',
+        'docs/guide/server.md:25-33',
         `let config = ClientConfig::default()
     .with_timeout(Duration::from_millis(250))
     .with_breaker(BreakerConfig::default().with_failure_threshold(5).with_open_for(Duration::from_secs(10)));
@@ -477,7 +477,7 @@ if client.check(&request).await.is_allowed() {
     sig: "policy!(\"<policy text>\")",
     examples: [
       example(
-        'README.md:1597-1608',
+        'docs/guide/policy-language.md:163-174',
         `use strig_macros::{include_policy, policy};
 
 let inline: strig::dsl::Policy = policy!(r#"
@@ -501,10 +501,10 @@ let from_file: strig::dsl::Policy = include_policy!("policies/main.strig");`,
   {
     id: 'jsload',
     name: 'load',
-    at: 'js/src/index.d.ts:1684',
+    at: 'js/src/index.d.ts:2340',
     sig: "export function load(options: { backend: 'native' }): Promise<NativeStrig>\nexport function load(options?: { backend?: 'auto' | 'native' | 'wasm'; wasm?: unknown }): Promise<Strig>",
     examples: [
-      { title: 'Example · README.md:960-966', code: `import { load } from '@the-hades-organization/strig';
+      { title: 'Example · docs/guide/javascript.md:12-18', code: `import { load } from '@the-hades-organization/strig';
 const { Engine, Context } = await load(); // native on Node/Bun, wasm in the browser
 
 const engine = new Engine(spec); // the same EngineSpec JSON as in Rust
@@ -521,7 +521,7 @@ engine.apply({ actor, current, mutation: { add: grant }, invariants, audit: { le
   {
     id: 'jsauthorize',
     name: 'authorize',
-    at: 'js/src/express.ts:24',
+    at: 'js/src/express.ts:43',
     sig: "export function authorize<Req = any>(options: AuthorizerOptions<Req>): Handler<Req>",
     examples: [
       { title: 'Example · README.md:1104-1114', code: `import { load, scopeFromString } from '@the-hades-organization/strig';

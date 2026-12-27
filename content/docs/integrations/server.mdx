@@ -13,7 +13,7 @@ let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
 axum::serve(listener, router).await?;
 ```
 
-The router serves `POST /v1/check`, `/v1/check/batch`, `/v1/list`, `/v1/who` and `/v1/access`, plus `GET /health/live` and `/health/ready`. Grants come from a `DecisionSource`; `MemorySource` holds a `Snapshot` you can `replace`. Decisions use the server's clock. The full contract is in [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/API.md).
+The router serves `POST /v1/check`, `/v1/check/batch`, `/v1/list`, `/v1/who` and `/v1/access`, plus `GET /health/live` and `/health/ready`. Grants come from a `DecisionSource`; `MemorySource` holds a `Snapshot` you can `replace`. `Snapshot::with_roles` adds the roles your source keeps for its subjects, which then count besides the ones in the request. Decisions use the server's clock. The full contract is in [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/crates/strig-server/API.md).
 
 <Callout kind="warning">
   This router does not authenticate and has no rate limit. `/v1/list`, `/v1/who` and `/v1/access` tell whoever reaches the port who can do what. Bind it to a private interface (the example uses `127.0.0.1`) and put it behind a gateway or a service mesh that authenticates the caller and limits the rate.
@@ -75,7 +75,7 @@ let router = DecisionServer::new(source).with_authzen(config).router();
 - `context` is `env`.
 - It fails closed like `/v1`: a malformed request is a `400`, a permission that is not in the catalog is `{"decision": false}`, and a server that cannot decide answers `500`.
 
-What is left out is listed in [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/API.md#authzen-authorization-api).
+What is left out is listed in [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/crates/strig-server/API.md#authzen-authorization-api).
 
 ## Envoy
 
@@ -105,7 +105,7 @@ service
 - A path with dot segments or encoded separators matches nothing. So does a segment with a `;` (a path parameter, raw or encoded), because some upstreams such as Tomcat and Spring drop it and would serve another path; `with_path_params(PathParams::Strip)` strips it as they do.
 - `with_roles_metadata("envoy.filters.http.jwt_authn", ["payload", "roles"])` reads roles from the filter metadata. Once set, the roles header is never read and a missing claim means no roles. If you use the roles header, remove `x-user` and `x-roles` from the request before the JWT filter, because some Envoy versions append to a header instead of replacing it.
 
-See [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/API.md#envoy-external-authorization-grpc-feature-envoy) and the sample [`envoy.yaml`](https://github.com/The-Hades-Organization/Strig/blob/main/crates/strig-server/examples/envoy.yaml).
+See [`API.md`](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/crates/strig-server/API.md#envoy-external-authorization-grpc-feature-envoy) and the sample [`envoy.yaml`](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/crates/strig-server/examples/envoy.yaml).
 
 ## Where to go next
 

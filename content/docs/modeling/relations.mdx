@@ -92,7 +92,7 @@ cleo, once true
 cleo again false
 ```
 
-This ran against `@the-hades-organization/strig` 1.0.2. Bob reaches the document in three steps: Bob is in `group:legal`, the group views `folder:plans`, and the folder is the parent of the document. No grant names Bob.
+This ran against `@the-hades-organization/strig` 1.2.0. Bob reaches the document in three steps: Bob is in `group:legal`, the group views `folder:plans`, and the folder is the parent of the document. No grant names Bob.
 
 ## Conditions and expiry on a tuple
 
@@ -109,7 +109,8 @@ A tuple can carry a condition and an end date. Dan's says: a viewer while the cl
 In Rust, use `Tuple::new(...).when(condition).with_param("min", 2).expires_at(ms)`.
 
 - **A tuple that is not in force opens nothing.** That covers a false condition, a condition that cannot be evaluated and an expiry that has passed.
-- **An expiry needs the instant of the decision.** Without one, a tuple with an expiry does not hold. In JavaScript, pass it as the last argument of `check`, or set it on the context.
+- **A `deny` applies when its tuple cannot be told.** A `deny` grant to a relation counts when a tuple it depends on misses an attribute, or has an expiry and the request has no instant. The subject must be one that tuple leads to. A tuple that is known to be over, by a false condition or a past date, does not bring the `deny`.
+- **An expiry needs the instant of the decision.** Without one, a tuple with an expiry opens nothing. In JavaScript, pass it as the last argument of `check`, or set it on the context.
 - **On the removed side of a `-`, a tuple works the other way.** A ban that expired, or whose condition is false, is over, and access comes back. A ban the engine cannot evaluate, because an attribute or the instant is missing, denies everyone who reaches the object through that relation.
 - **Writing a tuple again replaces it.** Its identity is the object, the relation and the subject, so the new condition and expiry take the place of the old ones.
 

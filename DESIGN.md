@@ -133,7 +133,7 @@ real decision with its trail, in Rust, on screen before the first paragraph.
 Web, desktop and phone (layout folds at 80, 64 and 48rem). Light and dark, following the system.
 WCAG 2.2 AA, visible accent focus ring, 44 px targets, full keyboard navigation, no meaning by colour
 alone. Motion: one easing, 120/220/720 ms, all off under `prefers-reduced-motion`. Code is Rust first;
-every API, syntax and output shown must exist in the released Strig (1.0.2). No third-party product named in copy,
+every API, syntax and output shown must exist in the released Strig (1.2.0). No third-party product named in copy,
 no invented testimonials, numbers or logos. One icon set.
 
 ## Decisions log

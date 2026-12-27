@@ -24,7 +24,7 @@ Each level keeps everything from the one above it. Sizes are compact JSON bytes 
 
 Decisions are recorded by `Auditor::decide`, and at `forensic` they carry the full trace from `explain`. `Auditor::decide_closed` returns a deny when the record of an allow cannot be written. `AuditLevel::estimate_bytes(n)` projects your own volume.
 
-An engine built with a policy hash or version stamps each decision with them, and the record of a decision carries `policy: { hash?, version? }` from `standard` up. The hash is covered by the chain and left out when absent, so stored trails still verify. `strig audit report` lists the policies found in a trail. The definition of the hash is in [`docs/audit-format.md`](https://github.com/The-Hades-Organization/Strig/blob/main/docs/audit-format.md#policy-hash).
+An engine built with a policy hash or version stamps each decision with them, and the record of a decision carries `policy: { hash?, version? }` from `standard` up. The hash is covered by the chain and left out when absent, so stored trails still verify. `strig audit report` lists the policies found in a trail. The definition of the hash is in [`docs/audit-format.md`](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/docs/audit-format.md#policy-hash).
 
 ## When the sink fails
 
@@ -43,7 +43,7 @@ The mode of a record is the first of these that is set: the mode of the call, th
 let auditor = Auditor::new(AuditLevel::Forensic, sink)
     .with_fail_mode(FailMode::Closed)
     .with_permission_fail_mode("report.view", FailMode::Open)
-    .with_retry(RetryPolicy { capacity: 500, ..RetryPolicy::default() })
+    .with_retry(RetryPolicy::default().with_capacity(500))
     .with_redactor(mask_attributes(["ip", "email"], "[redacted]"));
 ```
 
@@ -113,7 +113,7 @@ const { verifyAuditChain } = await load();
 verifyAuditChain(records);   // { ok: true, head } or { ok: false, code, index, message }
 ```
 
-`code` is one of `TAMPERED`, `BROKEN`, `UNCHAINED`, `ANCHOR_MISMATCH` and `HEAD_MISMATCH`. Verify with the records as stored, in snake_case, as the sink receives them: they are re-serialized in the canonical order, so it does not matter that a JavaScript object does not keep the order of its keys. The object `apply` returns in `audit` uses camelCase names and does not verify; store what the sink receives.
+`code` is one of `TAMPERED`, `BROKEN`, `UNCHAINED`, `ANCHOR_MISMATCH` and `HEAD_MISMATCH`. A record can be in the form the sink receives, in snake_case, or in the form `apply` returns in `audit`, in camelCase. Both are re-serialized in the canonical order before the hash is checked, so the order of the keys of a JavaScript object does not matter.
 
 The first record must open the chain, with no `prev_hash`. A list that starts further in is refused unless you pass the hash it continues as `start` (see [Anchor the head](#anchor-the-head)). In Rust, `audit::verify_chain(&records)` returns `ChainError::NotGenesis` for such a list, and `verify_json_lines` also returns `ChainError::NonCanonical` for a line that is not the canonical form of its record: re-export it with the library. `Auditor::resume_chain` continues a chain after a restart.
 
@@ -158,7 +158,7 @@ hash = lowercase_hex( SHA-256( canonical JSON of the record without the `hash` f
 
 The record is serialized with `prev_hash` already set and `hash` left out. Because `hash` is the last field, a verifier can take a line as received, cut the trailing `,"hash":"<64 hex>"` and hash what is left. That works on the JSON Lines Strig wrote (`JsonLinesAudit`) with nothing but SHA-256. The first record of a chain has no `prev_hash`.
 
-The first fields, in order: `at`, `level`, `actor`, `action`, `object`, `outcome`; then the ones the level keeps, up to `explanation`, `before_digest`, `after_digest`, `prev_hash` and `hash`. The full table, with the nested types, is in [`docs/audit-format.md`](https://github.com/The-Hades-Organization/Strig/blob/main/docs/audit-format.md) in the repository, and a test there fails if the page and the code drift apart.
+The first fields, in order: `at`, `level`, `actor`, `action`, `object`, `outcome`; then the ones the level keeps, up to `explanation`, `before_digest`, `after_digest`, `prev_hash` and `hash`. The full table, with the nested types, is in [`docs/audit-format.md`](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/docs/audit-format.md) in the repository, and a test there fails if the page and the code drift apart.
 
 ### Test vector
 
@@ -192,7 +192,7 @@ verifyMerkleConsistency({ first: 600, second: 1000, firstRoot, secondRoot, proof
 
 The auditor needs the record, its position, the tree size, the proof (at most `ceil(log2 size)` hashes) and a root they already trust. Publish the root like the chain head. A consistency proof shows that a root you published earlier still holds: nothing before it was rewritten.
 
-`code` is one of `INDEX_OUT_OF_RANGE`, `PROOF_LENGTH`, `ROOT_MISMATCH` and `SIZES`. In Rust, `strig::merkle::MerkleTree::from_records` builds the tree and the proofs, and `verify_inclusion` and `verify_consistency` check them. The leaf is `SHA-256(0x00 || line)` over the record exactly as written, `hash` included; a node is `SHA-256(0x01 || left || right)`. [`docs/audit-format.md`](https://github.com/The-Hades-Organization/Strig/blob/main/docs/audit-format.md) has the test vectors.
+`code` is one of `INDEX_OUT_OF_RANGE`, `PROOF_LENGTH`, `ROOT_MISMATCH` and `SIZES`. In Rust, `strig::merkle::MerkleTree::from_records` builds the tree and the proofs, and `verify_inclusion` and `verify_consistency` check them. The leaf is `SHA-256(0x00 || line)` over the record exactly as written, `hash` included; a node is `SHA-256(0x01 || left || right)`. [`docs/audit-format.md`](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/docs/audit-format.md) has the test vectors.
 
 A Merkle root or a chain head says what the log held. A time-stamping authority says when, signed by someone other than the host. Ask it for a stamp over the head (RFC 3161), then verify the answer offline, against a root certificate you supply:
 

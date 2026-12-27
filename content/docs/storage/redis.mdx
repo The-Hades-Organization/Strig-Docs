@@ -34,7 +34,7 @@ let snapshot = store.snapshot().await?; // revision, grants and tuples
 `RedisStore::new` does not connect. The prefix must be non-empty and have no braces: every key is `{prefix}:...`, so a Redis Cluster keeps them in one hash slot. `init` writes the key schema version (1) on a new store and refuses a store of another version. A stored value that does not decode is an error, never a partial set.
 
 - `put_grant`, `delete_grant`, `put_tuple`, `delete_tuple`, `assign_role` and `revoke_role` each run as one `MULTI`/`EXEC` that also increments the revision. `revision()` lets a poller see that something changed, and `snapshot()` reads the grants and tuples with the revision read before them.
-- `roles_of(kind, id)` lists the assignments of a subject.
+- `roles_of(kind, id)` lists the assignments of a subject. `all_roles()` lists every one with its subject; it runs `SCAN` over the whole database, so give Strig a database of its own.
 - `ping()` checks the connection and the schema, for a readiness probe.
 - `commit_mutation(&mutation)` writes what a `Mutation` changes and returns the `Change` to publish on the hub.
 
