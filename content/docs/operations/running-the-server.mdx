@@ -8,7 +8,7 @@ description: Run the decision server from one binary and one TOML file. Authenti
 `strig-server` is the [decision server](/docs/integrations/server) as a program. You give it a policy and a TOML file, and it answers decisions over HTTP. It authenticates the services that call it, not your end users: the subject in each request is taken as established.
 
 <Callout kind="note">
-  The binary, its configuration format, the container image and the Helm chart are experimental in 1.0 and can change in a minor version.
+  The binary, its configuration format, the container image and the Helm chart are experimental and can change in a minor version.
 </Callout>
 
 ## Start it
@@ -98,7 +98,15 @@ curl -X POST localhost:8080/v1/check \
 }
 ```
 
-Without the key the answer is `401`. This ran against `strig-server` 1.0.2.
+Without the key the answer is `401`. This ran against `strig-server` 1.2.0.
+
+Without a configuration file, flags are enough for a first run on your own machine:
+
+```sh title="Shell"
+strig-server --policy-dir ./policy --auth-decide none --allow-unauthenticated --listen 127.0.0.1:8080
+```
+
+Both authentication flags are needed. The server logs a warning, because it then answers anyone who can reach the port.
 
 ## Configuration
 
@@ -117,7 +125,7 @@ Flags and environment variables override the file. An unknown key is refused. On
 
 Prefer the variable for a store URL that carries a password: a flag shows up in the process list.
 
-The [server runbook](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md#configuration) lists every key of the file, including TLS, limits, AuthZEN, Envoy, the audit file and OpenTelemetry.
+The [server runbook](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/docs/server.md#configuration) lists every key of the file, including TLS, limits, AuthZEN, Envoy, the audit file and OpenTelemetry.
 
 ## Authentication
 
@@ -142,15 +150,35 @@ A missing or invalid credential is `401`, and a valid one without the scope is `
 
 | `store.kind` | Holds | Use it for |
 | --- | --- | --- |
-| `memory` | Grants, tuples and roles, until the process ends | One instance, or a policy that never changes through the API |
+| `memory` | Grants, tuples and roles, until the process ends. A policy reload keeps them | One instance, or a policy that never changes through the API |
 | `postgres` | Grants, tuples and roles, in the tables of [`strig-postgres`](/docs/storage/postgres) | Several instances |
 | `redis` | Grants, tuples and roles, in [`RedisStore`](/docs/storage/redis) | Several instances |
 
 An instance sees a change made by another at its next poll, every second by default (`poll_ms`).
 
+When the store stops answering, the server keeps deciding over the last data it read, `/readyz` answers `503` and it reconnects by itself. Until then it does not see a change made elsewhere, a revocation included, so route by readiness.
+
+### Stored roles
+
+<VersionBadge version="1.2.0" />
+
+By default the roles in the store are only kept for you: read them with `GET /admin/v1/roles/{kind}/{id}` and send them in `subject.roles` of the request. With `use_roles` they count on their own:
+
+```toml title="strig.toml"
+[store]
+kind = "postgres"
+use_roles = true
+```
+
+- **Decisions.** A subject holds the stored roles of its `kind` and `id` besides the ones in the request, in `/v1/check`, `/v1/list`, AuthZEN and Envoy. They add up: revoking a stored role does not take away one the caller still sends. `/v1/who` and `/v1/access` keep answering in roles.
+- **Role changes.** Governance judges them over the stored roles of the subject and ignores the ones in the body.
+- **Whoever writes.** A stored role never gives the writer a right, but it can count against them: `no_self_management` refuses a change to a grant of a role they hold.
+
 <Callout kind="warning">
-  The decision routes do not read stored roles. Read them with `GET /admin/v1/roles/{kind}/{id}` and send them in `subject.roles` of the request.
+  Turning it on gives effect to every role already stored. Review them first with `GET /admin/v1/roles`, and use the same value on every instance that shares the store.
 </Callout>
+
+A change to a grant is still not judged against the stored roles of the people it reaches, and `no_lockout` counts only the members the policy lists. With Redis, reading the roles scans the whole database, so give Strig one of its own. The [server runbook](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/docs/server.md#stored-roles) has the details.
 
 ## Change grants over HTTP
 
@@ -160,23 +188,24 @@ The write API is off until you set `write.enabled = true` and an `auth.write` mo
 | --- | --- |
 | `POST /admin/v1/grants` | Add a grant |
 | `DELETE /admin/v1/grants/{id}` | Remove a grant |
-| `POST` and `DELETE /admin/v1/tuples` | Add or remove a relation tuple |
+| `POST` and `DELETE /admin/v1/tuples` | Add a relation tuple, or replace its condition and expiry; remove it by object, relation and subject |
 | `POST` and `DELETE /admin/v1/roles` | Assign or revoke a role, with `{ "subject": ..., "role": ... }` |
 | `GET /admin/v1/roles/{kind}/{id}` | The roles stored for a subject |
+| `GET /admin/v1/roles` | Every stored role with its subject, since 1.2.0 |
 
-Governance judges every grant and role change against the rules of the loaded policy, inside the store's lock. Tuple writes are not judged: whoever holds the `write` scope can add or remove any tuple.
+Governance judges every grant and role change against the rules of the loaded policy, inside the store's lock. Tuple writes are neither judged nor audited: whoever holds the `write` scope can add or remove any tuple.
 
 | Answer | Meaning |
 | --- | --- |
 | `200` | `{"applied":true,"revision":"strig@2"}`. `applied: false` means nothing changed. |
+| `400` | `unknown_field`: the body has a field the grant, tuple or role does not have. A misspelled `validUntil` is an error, not an access without an end. |
+| `408` | `body_timeout`: the body did not arrive in 10 seconds. |
 | `422` | Refused by governance, with the reasons in `error.violations`. Adding an `id` that exists and removing one that does not are refused too. A body with the wrong shape also gets `422`, as plain text. |
 | `503` | The store could not complete the write, or the server could not read it back. The change may have been applied: read before you retry. |
 
-To read your own write from another instance, send the `revision` back as `x-strig-min-revision`. Audit records go to `audit.path`, or to standard output.
+To read your own write from another instance, send the `revision` back as `x-strig-min-revision`. Audit records go to `audit.path`, or to standard output, at the `forensic` [level](/docs/audit#levels), with the hash chain. With `audit.path` the chain goes on after a restart. Give each instance a file of its own.
 
-<Callout kind="warning">
-  The judge sees the stored grants and tuples, not the stored roles. An invariant over stored roles is not enforced by this API.
-</Callout>
+An invariant over roles sees the stored ones only with [`store.use_roles`](#stored-roles).
 
 [Change policies at runtime](/docs/operations/runtime-policy-changes) walks through real changes.
 
@@ -194,7 +223,9 @@ Use one source: a local policy and a remote one are exclusive.
 
 What a reload does to the grants and tuples written in the policy files depends on the store:
 
-- **Memory.** The ones in the files replace the ones in the store, so changes made through the API are lost.
+- **Memory.** The reload takes the ones in the files again and keeps what the write API did: a grant it added stays, and one it removed stays removed while the files carry it unchanged. If the files bring another version of an entry the API wrote or removed, the whole reload is refused and the log names the entry. Leave it out of the files, or make the API agree with them.
+
+  The files take over in two cases, each with a warning in the log. Once they carry the very entry the API wrote, taking it out of them removes it, a `deny` included. Once they drop an entry the API removed, bringing it back makes it apply again.
 - **Postgres and Redis.** The files fill the store only when it is empty. After that, change grants and tuples through the store or the write API: an edit in the files does not reach them.
 
 ## Health and metrics
@@ -205,7 +236,11 @@ What a reload does to the grants and tuples written in the policy files depends 
 
 `server.admin_listen` moves the three to a listener of their own. There, `/metrics` is open unless you set `auth.metrics`, so keep that listener private. Without `admin_listen`, `/metrics` follows the mode of `auth.decide` and needs a key with the `metrics` scope.
 
-Alert on two of the metrics: `strig_policy_last_reload_ok == 0`, and a rising `strig_store_refresh_total{outcome="error"}`. The [runbook](https://github.com/The-Hades-Organization/Strig/blob/main/docs/server.md#health-readiness-and-metrics) lists the rest. In 1.0.2 the first one stays at `0` if you fix a broken policy by restoring the exact text that was in force; it clears when a different valid policy loads, or on a restart.
+Alert on two of the metrics: `strig_policy_last_reload_ok == 0`, and a rising `strig_store_refresh_total{outcome="error"}`. The [runbook](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/docs/server.md#health-readiness-and-metrics) lists the rest. The first one goes back to `1` when a valid policy loads, or when the files return to the one in force.
+
+## Connection limits
+
+A new connection has 10 seconds to send its first request, and an idle HTTP/1.1 connection is closed after 75 seconds. `server.max_connections` (4096) caps the open ones on each HTTP listener. There is no limit per client: on a public address, put a proxy that has one in front, with a shorter idle time than the server.
 
 On `SIGTERM` the server stops accepting and finishes the requests in flight, for up to `shutdown_grace_secs` (30).
 
@@ -217,20 +252,27 @@ On `SIGTERM` the server stops accepting and finishes the requests in flight, for
 docker run --rm -p 8080:8080 \
   -v "$PWD/strig.toml:/etc/strig/strig.toml:ro" -v "$PWD/policy:/etc/strig/policy:ro" \
   -e STRIG_DECIDE_KEY -e STRIG_WRITE_KEY \
-  ghcr.io/the-hades-organization/strig-server:1.0.2 --config /etc/strig/strig.toml
+  ghcr.io/the-hades-organization/strig-server:1.2.0 --config /etc/strig/strig.toml
 ```
 
-In a container, set `listen = "0.0.0.0:8080"` and `dir = "/etc/strig/policy"`. The `1.0.2-git` tag adds the `git` program, which the git source needs.
+In a container, set `listen = "0.0.0.0:8080"` and `dir = "/etc/strig/policy"`.
+
+| Tag | Content |
+| --- | --- |
+| `1.2.0`, `latest` | The binary only |
+| `1.2.0-git`, `latest-git` | The same plus the `git` program, which the git source needs |
+
+There is no `1` or `1.2` tag: pin the full version.
 
 To check where an image came from:
 
 ```sh title="Shell"
-gh attestation verify oci://ghcr.io/the-hades-organization/strig-server:1.0.2 --owner The-Hades-Organization
+gh attestation verify oci://ghcr.io/the-hades-organization/strig-server:1.2.0 --owner The-Hades-Organization
 ```
 
 ## Docker Compose and Helm
 
-The repository has a [Compose file](https://github.com/The-Hades-Organization/Strig/blob/main/deploy/compose/docker-compose.yml) that starts the server with Postgres and a development key, and a [Helm chart](https://github.com/The-Hades-Organization/Strig/tree/main/deploy/helm/strig-server):
+The repository has a [Compose file](https://github.com/The-Hades-Organization/Strig/blob/v1.2.0/deploy/compose/docker-compose.yml) that starts the server with Postgres and a development key, and a [Helm chart](https://github.com/The-Hades-Organization/Strig/tree/v1.2.0/deploy/helm/strig-server):
 
 ```sh title="Shell"
 helm install strig deploy/helm/strig-server \
@@ -240,6 +282,8 @@ helm install strig deploy/helm/strig-server \
 ```
 
 Give it your policy with the `policy` value (file name to content) or `policyConfigMap`. The default policy has no grants, so it denies everything.
+
+The default configuration of the chart sets `admin_listen`, so the probes and `/metrics` are on port 8081, not on the one of the API. `service.exposeAdmin=true` adds that port to the service.
 
 The chart starts two replicas. With the `memory` store each one keeps its own writes, so use Postgres or Redis when the write API is on.
 
@@ -251,7 +295,8 @@ The chart starts two replicas. With the `memory` store each one keeps its own wr
 | `/readyz` turns `503` | The last read of the store failed. Decisions continue on the last data it read. |
 | `401` on every call | The secret is wrong. |
 | `403` with a valid credential | It lacks the scope of the route group. For a token, check `jwt.scope_claim`. |
-| A policy change does not apply | The new policy is invalid and the old one was kept, or the edit is to a grant or tuple and the store is Postgres or Redis. |
+| It exits with `auth.decide: set a mode` | No authentication was chosen. Set a mode, or pass `--auth-decide none --allow-unauthenticated` on purpose. |
+| A policy change does not apply | The new policy is invalid and the old one was kept, or it brings another version of an entry the write API changed in the memory store, or the edit is to a grant or tuple and the store is Postgres or Redis. |
 | `git: not found` | The default image has no `git`. Use the `-git` tag. |
 
 ## Where to go next

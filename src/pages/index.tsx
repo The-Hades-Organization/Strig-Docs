@@ -37,7 +37,7 @@ const JSON_LD = JSON.stringify({
 
 const NO_GRANT = 'No grant here.';
 
-// Both questions were run against strig 1.0.2 with the same two grants.
+// Both questions were run against strig 1.0.2, and the policy again against 1.2.0, with the same two grants.
 const CASES: CourtCase[] = [
   {
     id: 'deny',
@@ -292,6 +292,11 @@ export default function HomePage() {
 
         <section className="landing-sec" aria-label="How Strig works">
           <Facts items={FACTS} />
+          <p className="landing-note">
+            Services that don’t embed the library can ask <a href={LINKS.serverDocs}>strig-server</a> over HTTP. Changes
+            to access can go through <a href={LINKS.governanceDocs}>governance rules</a>,{' '}
+            <a href={LINKS.approvalsDocs}>approvals</a> and an <a href={LINKS.auditDocs}>audit trail</a>.
+          </p>
         </section>
 
         <section id="install" className="landing-sec landing-two" aria-labelledby="landing-install">
@@ -303,8 +308,8 @@ export default function HomePage() {
               quiet="Rust first, then Node, Bun and the browser."
             />
             <p className="mute">
-              Strig is at 1.0: the Rust and npm APIs and the policy language only break in a major version, security
-              fixes aside. The <a href={LINKS.changelog}>changelog</a> lists each change.
+              The latest version is 1.2.0. Since 1.0, the Rust and npm APIs and the policy language only break in a
+              major version, security fixes aside. The <a href={LINKS.changelog}>changelog</a> lists each change.
             </p>
             <p className="mute">
               Needs Rust 1.88 or Node 18.17, or later. There are also{' '}

@@ -81,7 +81,7 @@ Some rules belong to one permission, so they sit on its `PermissionDef`:
 | `management_only` | Grantable only to management roles. |
 | `override_only` | Valid only through an override; a plain grant of it does not count. |
 
-`NoEscalation` keeps an actor from handing out what they do not hold. An `allow` grant or a role assignment is refused unless the actor holds every permission it confers and every permission those imply, wherever it would apply. Holding `org.roles.edit` is not a way to give someone a stronger role than your own.
+`NoEscalation` keeps an actor from handing out what they do not hold. An `allow` grant or a role assignment is refused unless the actor holds every permission it confers and every permission those imply, wherever it would apply. The end counts as well: the change is refused when it would outlast the actor's own hold on the permission, so whoever holds it until Friday cannot hand it out without an end. Lifting a `deny` follows the same rule, for its window and its condition. Holding `org.roles.edit` is not a way to give someone a stronger role than your own.
 
 ```rust title="Rust"
 let catalog = Catalog::builder()

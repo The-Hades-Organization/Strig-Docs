@@ -71,7 +71,7 @@ On Node and Bun, `load()` tries the native module and falls back to wasm. Set `S
 npm install @the-hades-organization/strig
 ```
 
-Each platform has its own native package, installed by npm as an optional dependency. A typical install is about 2 MB to download and 8 MB on disk.
+Each platform has its own native package, installed by npm as an optional dependency. On Linux x64 the install is about 5 MB to download and 19 MB on disk.
 
 | Platform | Package |
 | --- | --- |
@@ -116,6 +116,7 @@ await engine.checkAsync(ctx, {
 - **A failing resolver denies.** One that throws, answers with the wrong shape, returns a path that does not start at the resource, or does not answer within `timeoutMs` (5000 by default, `*Async` calls only) makes `check` and `checkMany` answer `false` and `decide` answer `deny` with the warning `resolver_failed`. `explain`, `list` and `whyNot` throw `RESOLVER_FAILED`.
 - **Synchronous calls do not wait.** A resolver that returns a Promise counts as failed in `check`; use the `*Async` methods with an async resolver.
 - **The catalog is checked.** A resource kind, role or permission it does not declare goes once to `onWarning`, or throws `UNKNOWN_CATALOG_ENTRY` with `unknown: 'error'`. Roles are compared only when the spec declares some.
+- **A batch asks once per distinct subject and resource.** Subjects share a lookup only when `kind`, `id` and `attrs` are equal.
 - **`apply` and `Exclusive` do not use the resolver.**
 
 ## Rules written in JavaScript
@@ -214,7 +215,9 @@ const result = await store.apply(engine, { actor, mutation: { assign_role: { sub
 
 The file is `{ "version": 1, "grants": [...], "roles": { "<subject id>": [<assignment>, ...] } }`. The roles themselves, the hierarchy, stay in the engine spec. The file holds who has which. It can also hold a `pending` list: see [Approvals](/docs/approvals#where-the-requests-are-kept).
 
-- **It fails closed.** A missing file, invalid JSON, a repeated grant id or a `version` other than 1 throws `JsonStoreError` (`STORE_NOT_FOUND`, `STORE_CORRUPT`, `STORE_VERSION`) on load. The store never starts empty on its own. `createIfMissing` is the explicit way to start one.
+`roles` holds subjects of kind `user`. Any other kind goes in `"rolesByKind": { "<kind>": { "<id>": [...] } }`, and a file that has it is `version` 2, which releases before 1.1.0 refuse. `assignRole('ana', ...)` means the user; pass `{ kind: 'service', id: 'ci' }` for another subject.
+
+- **It fails closed.** A missing file, invalid JSON, a repeated grant id or a `version` other than 1 or 2 throws `JsonStoreError` (`STORE_NOT_FOUND`, `STORE_CORRUPT`, `STORE_VERSION`) on load. The store never starts empty on its own. `createIfMissing` is the explicit way to start one.
 - **Writes are atomic.** The store writes a temp file in the same directory, calls `fsync`, renames it over the file and then syncs the directory. A crash leaves the old file or the new one, never half of one.
 - **Writes are serialized.** Calls in one process queue up. Between processes, a `<file>.lock` created with `O_EXCL` is held. A lock whose owner died on this host, or that is older than `lockStaleMs` (30 s), is taken over. Each change re-reads the file under the lock, so processes do not overwrite each other. After `lockTimeoutMs` (5 s) a write fails with `STORE_LOCK_TIMEOUT`.
 - **Changes** are `addGrant`, `updateGrant`, `removeGrant`, `assignRole`, `revokeRole`, `setRoles`, or `apply(engine, input)`, which runs the governance over the grants the file holds right now and persists what it accepts. A refusal writes nothing.

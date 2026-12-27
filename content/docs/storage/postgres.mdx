@@ -58,7 +58,7 @@ For a write you made yourself, call `strig_postgres::notify(&tx, channel, &chang
 
 ## Roles and pending requests
 
-`strig_roles` keeps assignments per subject: the role, an optional scope and an optional validity window. A subject read from it carries the `authenticated` principal when its kind is `user`.
+`strig_roles` keeps assignments per subject: the role, an optional scope and an optional validity window. `all_roles` lists every stored assignment with its subject. A subject read from it carries the `authenticated` principal when its kind is `user`.
 
 `PgPendingStore` is the `PendingStore` of the [approval flow](/docs/approvals), over a table with the expiry in an indexed column (`due(now)` lists what `expire_due` closes). `update` is one `UPDATE ... WHERE state = 'pending'`, so a request decided meanwhile by another process is never decided twice.
 

@@ -7,10 +7,10 @@ This page lists the public surface with the signatures copied from the sources o
 
 | Surface | Install | Section |
 | --- | --- | --- |
-| `strig` | `strig = "1.0"` (default features `audit` and `tz`; `dsl` and `dsl-fs` add the policy language) | [Engine](#engine) |
-| `strig-sync`, `strig-redis`, `strig-postgres` | `strig-sync = "1.0"` | [Real-time](#real-time-strig-sync) |
-| `strig-axum`, `strig-server`, `strig-macros` | `strig-server = "1.0"` | [Server](#decision-server-strig-server) |
-| `strig-cli` | `cargo install strig-cli` | [Command line](#command-line) |
+| `strig` | `strig = "1.2"` (default features `audit` and `tz`; `dsl` and `dsl-fs` add the policy language) | [Engine](#engine) |
+| `strig-sync`, `strig-redis`, `strig-postgres` | `strig-sync = "1.2"` | [Real-time](#real-time-strig-sync) |
+| `strig-axum`, `strig-server`, `strig-macros` | `strig-server = "1.2"` | [Server](#decision-server-strig-server) |
+| `strig-cli` | `cargo install strig-cli` | [Command line](#command-line-strig-cli) |
 | npm package | `npm install @the-hades-organization/strig` | [npm](#javascript-the-npm-package) |
 | `strig-auth` (Python), Go, Java | `pip install strig-auth` | [Python](#python-strig-auth) |
 
@@ -1907,7 +1907,7 @@ Permission that exempts its holder from `NoEscalation` on `resource`.
 
 #### `NoEscalation`
 
-The actor only hands out what they hold.
+The actor only hands out what they hold, and for no longer than they hold it.
 
 <ApiWide>
 
@@ -3680,7 +3680,7 @@ Exclusive ownership of resources over a store. `renew` and `release` check no pe
 
 ## Real time: strig-sync
 
-`strig-sync = "1.0"`. A permission change becomes a `Change` notice; the `Hub` delivers it to the sessions and caches of this instance and publishes it on a `Transport` for the others. A notice never carries grants: whoever receives it reloads from its own source.
+`strig-sync = "1.2"`. A permission change becomes a `Change` notice; the `Hub` delivers it to the sessions and caches of this instance and publishes it on a `Transport` for the others. A notice never carries grants: whoever receives it reloads from its own source.
 
 <ApiGroup>
   <ApiItem id="hub-builder" name="Hub::builder" sig={"pub fn builder() -> HubBuilder\npub fn new() -> Self"}>
@@ -3790,7 +3790,7 @@ Exclusive ownership of resources over a store. `renew` and `release` check no pe
 
 ## axum routes: strig-axum
 
-`strig-axum = "1.0"`. Authentication stays with your application: your handler identifies the subject and calls the route.
+`strig-axum = "1.2"`. Authentication stays with your application: your handler identifies the subject and calls the route.
 
 <ApiGroup>
   <ApiItem id="realtime-new" name="Realtime::new" sig={"pub fn new(hub: Hub) -> Self\npub fn with_provider(mut self, provider: Arc<dyn CapabilityProvider>) -> Self\npub fn with_options(mut self, options: SessionOptions) -> Self\npub fn hub(&self) -> &Hub"}>
@@ -3810,10 +3810,10 @@ Both are a `Transport` for `Hub::builder().transport(..)`.
 
 <ApiGroup>
   <ApiItem id="redis-transport" name="RedisTransport::new" pick="redis" sig={"pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>\npub fn from_client(client: Client, channel: impl Into<String>) -> Self\npub fn channel(&self) -> &str"}>
-    `strig-redis = "1.0"`. Redis pub/sub. Publishing reconnects on its own; each `subscribe` opens a dedicated connection, and when it drops the hub reopens it and emits `Resync`.
+    `strig-redis = "1.2"`. Redis pub/sub. Publishing reconnects on its own; each `subscribe` opens a dedicated connection, and when it drops the hub reopens it and emits `Resync`.
   </ApiItem>
   <ApiItem id="pg-transport" name="PgTransport::new" pick="pg" sig={"pub fn new(url: &str, channel: impl Into<String>) -> Result<Self, TransportError>\npub fn with_tls<T>(url: &str, channel: impl Into<String>, tls: T) -> Result<Self, TransportError>"}>
-    `strig-postgres = "1.0"`. Postgres `LISTEN/NOTIFY`, without TLS or with any `tokio-postgres` connector.
+    `strig-postgres = "1.2"`. Postgres `LISTEN/NOTIFY`, without TLS or with any `tokio-postgres` connector.
   </ApiItem>
   <ApiItem id="pg-notify" name="strig_postgres::notify" sig={"pub async fn notify<C: GenericClient + Sync>(client: &C, channel: &str, change: &Change) -> Result<(), TransportError>"}>
     Sends a change through a client or a transaction. `NOTIFY` goes out on commit, so a notice sent in the transaction that writes the grant goes out only if the write does. It arrives without an origin, so every instance delivers it, the writer included. `MAX_PAYLOAD` is 7999 bytes.
@@ -3844,7 +3844,7 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 ### Postgres stores
 
-`strig-postgres = "1.0"`. Every store is built from a `PgTables` and a connection URL; each has a `connect_with_tls` twin that takes a TLS connector, and `with_timeout` bounds every statement.
+`strig-postgres = "1.2"`. Every store is built from a `PgTables` and a connection URL; each has a `connect_with_tls` twin that takes a TLS connector, and `with_timeout` bounds every statement.
 
 <ApiWide>
 
@@ -3861,7 +3861,7 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 | `PgStore::grants` | `pub fn grants(&self) -> PgGrants` | A `GrantSource` and `GrantIndex` over the snapshot; `tuples` gives the `TupleStore` and `TupleIndex`. |
 | `PgStore::follow` | `pub fn follow<F, Fut, E>(&self, changes: broadcast::Receiver<Change>, connect: F, retry: Duration) -> JoinHandle<()>` | Applies each `Change` with `apply_change`, which reads only what the notice names when it can; a lagged receiver reloads everything. A notice that fails is retried every `retry` and the store reads as stale meanwhile. |
 | `next_revision`, `current_revision` | `pub async fn next_revision<C: GenericClient + Sync>(client: &C, sequence: &str, scope: &str) -> Result<Revision, TransportError>` | Take, or read, the revision of `scope` from a Postgres sequence. Call `next_revision` in the transaction that writes the change, so the revision commits with it; a rollback leaves only a gap. |
-| `PgTables::assign_role` | `pub async fn assign_role<C: GenericClient>(&self, client: &C, subject: &Subject, role: &RoleAssignment) -> Result<(), PgQueryError>` | Stores a role assignment; `revoke_role`, `roles_of` and `subject` are the siblings. |
+| `PgTables::assign_role` | `pub async fn assign_role<C: GenericClient>(&self, client: &C, subject: &Subject, role: &RoleAssignment) -> Result<(), PgQueryError>` | Stores a role assignment; `revoke_role`, `roles_of`, `all_roles` and `subject` are the siblings. |
 | `PgTables::lock_governance` | `pub async fn lock_governance<C: GenericClient>(&self, client: &C) -> Result<(), PgQueryError>` | Takes the governance lock for the transaction. Call it first, then read the grants inside it, so two instances never judge a change against the same stale set. |
 | `PgTables::commit_mutation` | `pub async fn commit_mutation<C: GenericClient + Sync>(&self, client: &C, channel: &str, mutation: &Mutation) -> Result<Option<Change>, PgQueryError>` | Applies a governed `Mutation` and notifies on `channel`, in one transaction under `lock_governance`. |
 | `PgPendingStore` | `connect(url: &str, tables: PgTables) -> Result<Self, PgQueryError>` | A `PendingStore` in a table; `due(now)` lists requests past their deadline. |
@@ -3872,9 +3872,9 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 ### Redis store
 
-`strig-redis = "1.0"` has two stores besides the transport, each behind a default feature: `RedisStore` (`store`) keeps grants, tuples and role assignments for processes that share them, and `RedisExclusiveStore` (`exclusive`) is an `ExclusiveStore` for a resource held across processes.
+`strig-redis = "1.2"` has two stores besides the transport, each behind a default feature: `RedisStore` (`store`) keeps grants, tuples and role assignments for processes that share them, and `RedisExclusiveStore` (`exclusive`) is an `ExclusiveStore` for a resource held across processes.
 
-`RedisStore::new(url, prefix)` does not connect; the prefix must be non-empty and have no braces. Every key sits under `{<prefix>}`, so a cluster keeps them in one hash slot. `init()` writes the schema version (`SCHEMA_VERSION`, `"1"`). Each write is one `MULTI`/`EXEC` that also bumps a revision counter: `revision()` tells a poller whether anything changed, and `snapshot()` returns `StoreSnapshot { revision, grants, tuples }`. The writers are `put_grant`, `delete_grant`, `put_tuple`, `delete_tuple`, `assign_role` and `revoke_role`; `all_grants`, `all_tuples` and `roles_of` read, and `ping()` checks the connection. A value that does not decode, or another schema version, is a `RedisStoreError` (`Connection`, `Decode` or `Invalid`), never a partial set. `commit_mutation_guarded(mutation, judge)` judges a governed `Mutation` over a fresh snapshot and writes it, starting again if another writer moved the revision (up to 16 attempts); `GuardedError` is `Refused(E)` or `Store(RedisStoreError)`. `commit_mutation` writes without that guard and returns the `Change` to publish.
+`RedisStore::new(url, prefix)` does not connect; the prefix must be non-empty and have no braces. Every key sits under `{<prefix>}`, so a cluster keeps them in one hash slot. `init()` writes the schema version (`SCHEMA_VERSION`, `"1"`). Each write is one `MULTI`/`EXEC` that also bumps a revision counter: `revision()` tells a poller whether anything changed, and `snapshot()` returns `StoreSnapshot { revision, grants, tuples }`. The writers are `put_grant`, `delete_grant`, `put_tuple`, `delete_tuple`, `assign_role` and `revoke_role`; `all_grants`, `all_tuples`, `roles_of` and `all_roles` read, and `ping()` checks the connection. A value that does not decode, or another schema version, is a `RedisStoreError` (`Connection`, `Decode` or `Invalid`), never a partial set. `commit_mutation_guarded(mutation, judge)` judges a governed `Mutation` over a fresh snapshot and writes it, starting again if another writer moved the revision (up to 16 attempts); `GuardedError` is `Refused(E)` or `Store(RedisStoreError)`. `commit_mutation` writes without that guard and returns the `Change` to publish.
 
 `RedisExclusiveStore`:
 
@@ -3891,14 +3891,14 @@ The `strig_postgres::query` module stores grants and tuples and turns a listing 
 
 ## Decision server: strig-server
 
-`strig-server = "1.0"`, with the `client` feature on by default. The server answers over HTTP from a `DecisionSource` you provide and decides with its own clock. It does no authentication and no rate limiting: put it behind your gateway. Any answer that is not a `200` from a decision route means no access.
+`strig-server = "1.2"`, with the `client` feature on by default. The server answers over HTTP from a `DecisionSource` you provide and decides with its own clock. It does no authentication and no rate limiting: put it behind your gateway. Any answer that is not a `200` from a decision route means no access.
 
 <ApiGroup>
   <ApiItem id="decision-server" name="DecisionServer::router" pick="server" sig={"pub fn new(source: Arc<dyn DecisionSource>) -> Self\npub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self\npub fn with_config(mut self, config: ServerConfig) -> Self\npub fn router(self) -> Router"}>
     Builds the axum router. Routes: `POST /v1/check`, `/v1/check/batch`, `/v1/list`, `/v1/who`, `/v1/access`, and `GET /health/live`, `/health/ready`.
   </ApiItem>
   <ApiItem id="decision-source" name="DecisionSource" sig={"pub trait DecisionSource: Send + Sync + 'static { async fn snapshot(&self) -> Result<Arc<Snapshot>, SourceError>; }"}>
-    Loads the data of one answer. When it fails, the server answers 503 and denies. `Snapshot::new(engine: Arc<Engine>, grants: Vec<Grant>)` holds the engine and the grants; `MemorySource::new(snapshot)` keeps one in memory, and `replace` swaps it without a restart. `Snapshot::with_revision` and `with_tuples` add the revision of the data and the relation tuples. `SystemClock`, `MonotonicClock` and `ManualClock` (for tests) implement `Clock`.
+    Loads the data of one answer. When it fails, the server answers 503 and denies. `Snapshot::new(engine: Arc<Engine>, grants: Vec<Grant>)` holds the engine and the grants; `MemorySource::new(snapshot)` keeps one in memory, and `replace` swaps it without a restart. `Snapshot::with_revision` and `with_tuples` add the revision of the data and the relation tuples, and `with_roles` the roles the source keeps, which count besides the ones in the request. `SystemClock`, `MonotonicClock` and `ManualClock` (for tests) implement `Clock`.
   </ApiItem>
   <ApiItem id="server-config" name="ServerConfig" sig={"pub fn with_max_body_bytes(mut self, bytes: usize) -> Self\npub fn with_max_batch(mut self, items: usize) -> Self\npub fn with_max_resources(mut self, items: usize) -> Self\npub fn with_default_timeout(mut self, timeout: Duration) -> Self\npub fn with_max_timeout(mut self, timeout: Duration) -> Self\npub fn with_query_limits(mut self, limits: QueryLimits) -> Self\npub fn with_max_work(mut self, work: usize) -> Self\npub fn with_max_concurrent_work(mut self, slots: usize) -> Self\npub fn with_max_revision_waiters(mut self, waiters: usize) -> Self\npub fn with_max_contextual_tuples(mut self, tuples: usize) -> Self"}>
     The limits. Defaults: body 1 MiB, batch 256 checks, 1000 resources, work 1 000 000 (checks times grants), deadline 2 s with a ceiling of 10 s, one work slot per CPU, 64 requests waiting for a revision, 100 contextual tuples per request. A request sets its deadline with the `x-strig-timeout-ms` header.
@@ -3943,7 +3943,7 @@ The body is `{"error": {"code": "...", "message": "..."}}`. `code` is stable; `m
 curl -s localhost:8080/v1/check \
   -H 'content-type: application/json' \
   -H 'x-strig-timeout-ms: 500' \
-  -d '{"subject":{"kind":"user","id":"ana"},"permission":"document.view","resource":{"kind":"document","id":"d1"}}'
+  -d '{"subject":{"kind":"user","id":"ana"},"permission":"document.view","resource":{"path":[{"kind":"document","id":"d1"}]}}'
 ```
 
 ```json title="Answer"
@@ -4121,7 +4121,7 @@ $ echo $?
 
 ## Policies at compile time: strig-macros
 
-`strig-macros = "1.0"`. A policy that does not validate does not build. Add `strig` with the `dsl` feature to your own `Cargo.toml`, and use the same version of both: `strig-macros` pins `strig` with `=`. Without the feature the build fails with `could not find dsl in strig`.
+`strig-macros = "1.2"`. A policy that does not validate does not build. Add `strig` with the `dsl` feature to your own `Cargo.toml`, and use the same version of both: `strig-macros` pins `strig` with `=`. Without the feature the build fails with `could not find dsl in strig`.
 
 <ApiGroup>
   <ApiItem id="policy-macro" name="policy!" pick="policy" sig={"policy!(\"<policy text>\")"}>
@@ -4401,6 +4401,7 @@ class StrigRouteGuard {
 ### `/approvals`
 
 ```ts title="TypeScript"
+function checkReopen(stored: PendingRequest | undefined, decided: PendingRequest): void
 function checkRecertUpdate(stored: Campaign | undefined, next: Campaign): void
 class PendingStoreError extends Error {
   readonly code: PendingStoreErrorCode;
@@ -4412,6 +4413,8 @@ class MemoryPendingStore implements PendingStore {
   put(request: PendingRequest): void;
   update(request: PendingRequest): void;
   annotate(request: PendingRequest): void;
+  reopen(decided: PendingRequest, pending: PendingRequest): void;
+  retract(request: PendingRequest): void;
   list(): PendingRequest[];
 }
 class Approvals {
@@ -4447,7 +4450,6 @@ class Elevations {
   pendingReviews(): Promise<PendingRequest[]>;
   private step;
   private load;
-  private requireStore;
   private annotate;
   private clock;
 }
@@ -4484,7 +4486,7 @@ Types: `PendingStoreErrorCode`, `PendingStore`, `ApprovalEngine`, `ApprovalsOpti
 
 ```ts title="TypeScript"
 function openJsonStore(options: JsonFileStoreOptions): Promise<JsonFileStore>
-const STORE_VERSION = 1
+const STORE_VERSION = 1 // a file with `rolesByKind` is version 2
 class JsonStoreError extends Error {
   readonly code: StoreErrorCode;
   constructor(code: StoreErrorCode, message: string, options?: { cause?: unknown; });
@@ -4831,10 +4833,10 @@ class DslError(StrigError):
 ## Go
 
 ```bash title="Install"
-go get github.com/The-Hades-Organization/Strig/bindings/go@v1.0.2
+go get github.com/The-Hades-Organization/Strig/bindings/go@v1.2.0
 ```
 
-Go 1.22 or later. The engine is the Wasm module, run on wazero; there is no cgo. `Engine` and `Context` hold module memory, so `Close` them. An `Engine` is single-threaded: `Fork` gives each worker its own. Every error is a `*Error` with a stable `Code`; `errors.Is` matches two of them by `Code`. Walk-through: [Go](/docs/integrations/go).
+Go 1.25 or later. The engine is the Wasm module, run on wazero; there is no cgo. `Engine` and `Context` hold module memory, so `Close` them. An `Engine` is single-threaded: `Fork` gives each worker its own. Every error is a `*Error` with a stable `Code`; `errors.Is` matches two of them by `Code`. Walk-through: [Go](/docs/integrations/go).
 
 ```go title="Go"
 // Options: strig.WithPolicyVersion("2026-11"), strig.WithPolicyHash()
@@ -4896,7 +4898,7 @@ if strig.CodeOf(err) == "INVALID_GRANT" { /* ... */ }
 <dependency>
   <groupId>io.github.the-hades-organization</groupId>
   <artifactId>strig</artifactId>
-  <version>1.0.2</version>
+  <version>1.2.0</version>
 </dependency>
 ```
 

@@ -3,7 +3,7 @@ title: Policy language
 description: One policy, written in Blocks, Rules or Actors. All three compile to the same model, and you pick the one your team reads fastest.
 ---
 
-A Strig policy is data: a catalog of permissions, roles, assignments, grants and rules. You can build it in Rust, load it from JSON, or write it as text. The text form is the policy language. The examples on these pages run against Strig 1.0.
+A Strig policy is data: a catalog of permissions, roles, assignments, grants and rules. You can build it in Rust, load it from JSON, or write it as text. The text form is the policy language. The examples on these pages ran against Strig 1.0, and the language has not changed since.
 
 The language has three syntaxes. They describe the same thing and differ only in layout:
 
@@ -33,7 +33,7 @@ assert!(a.equivalent(&b));
 The language needs the `dsl` feature of the `strig` crate. Reading and writing files needs `dsl-fs` as well.
 
 ```text title="Cargo.toml"
-strig = { version = "1.0", features = ["dsl", "dsl-fs"] }
+strig = { version = "1.2", features = ["dsl", "dsl-fs"] }
 ```
 
 ## Choose a syntax
@@ -193,7 +193,7 @@ Do not mix `|`, `&` and `-` without parentheses.
 
 ### Tuples
 
-A tuple can carry clauses after its subject, each at most once and in any order: `with name = value, ...` stores values, `when <condition>` limits the tuple and reads those values as `tuple.name`, and `until <date>` ends it. All three syntaxes write it the same way:
+A tuple can carry clauses after its subject, each at most once and in any order: `with name = value, ...` stores values, `when <condition>` limits the tuple and reads those values as `tuple.name`, and `until <date>` ends it. A condition that is false or a date that has passed means the tuple does not hold. When the engine cannot tell, because an attribute or the instant is missing, an `allow` through the relation does not apply and a `deny` through it does. All three syntaxes write the clauses the same way:
 
 ```text
 doc:d1#viewer@user:ana with level = 3 when tuple.level >= 2 until 2027-01-01

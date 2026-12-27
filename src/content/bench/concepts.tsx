@@ -1134,7 +1134,7 @@ export const bench: PageBench = {
       id: 'y1',
       section: 'reading-the-answer',
       tab: 'Reason',
-      code: { rust: [{ title: 'Reason · strig 1.0.2', code: REASON, lang: 'rust' }] },
+      code: { rust: [{ title: 'Reason · strig 1.2.0', code: REASON, lang: 'rust' }] },
       note: (
         <>
           <code>tag = &quot;kind&quot;</code> and <code>snake_case</code> are why <code>NoApplicableGrant</code> prints

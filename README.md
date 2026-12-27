@@ -9,7 +9,7 @@ The site is static. It is built with [Waku](https://waku.gg) (React Server Compo
 `fumadocs-mdx`, and `fumadocs-core` for the page tree, table of contents and search index. There is
 no `fumadocs-ui`: every component comes from the site's own design system.
 
-The pages under `content/docs` are the documentation of Strig. They describe the released version (1.0.2). A change that is only on `main` of Strig goes under "Next release" in `content/docs/upgrading.mdx`.
+The pages under `content/docs` are the documentation of Strig. They describe the released version (1.2.0), and links to files of the Strig repository point to its tag, so update both on a release. A change that is only on `main` of Strig waits for the release that ships it.
 
 ## Run it
 
