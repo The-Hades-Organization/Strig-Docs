@@ -149,7 +149,7 @@ Changes made before this policy, such as the `needs` to `depends_on` rename in 0
 
 No API needs a change in Rust, JavaScript, Python, Go or Java. Two things to know if you run `strig-server`:
 
-- **The memory store keeps API writes over a reload.** Grants and tuples written or removed through the write API stay when the policy reloads. If the files bring another version of an entry the API wrote or removed, the reload is refused, the policy in force stays and `strig_policy_last_reload_ok` goes to `0`; the log names the entry. See [Reload the policy](/docs/operations/running-the-server#reload-the-policy).
+- **The memory store keeps API writes over a reload.** Grants and tuples written or removed through the write API stay when the policy reloads. If the files bring another version of an entry the API wrote or removed, the reload is refused, the policy in force stays and `strig_policy_last_reload_ok` goes to `0`; the log names the entry. The files take over an entry once they carry the very same one the API wrote, and then taking it out of them removes it, a `deny` included. A removal is forgotten once the files drop the entry. See [Reload the policy](/docs/operations/running-the-server#reload-the-policy).
 - **Stored roles can count in decisions.** They have no effect until you set `store.use_roles = true`. Review what is stored with the new `GET /admin/v1/roles` first. See [Stored roles](/docs/operations/running-the-server#stored-roles).
 
 The VS Code extension needs VS Code 1.91 or newer.
@@ -173,7 +173,7 @@ await store.setRoles({ kind: 'service', id: 'ci' }, store.rolesOf('ci'));
 await store.setRoles('ci', []); // unless a user has that id too
 ```
 
-The file becomes version 2, which earlier releases refuse, so update every process that opens it first.
+The file becomes version 2, which earlier releases refuse, so update every process that opens it first. Code that saves `roleDelta` itself should pass `{ kind: delta.subjectKind, id: delta.subjectId }`.
 
 - **A pending store of your own should undo a failed `persist`.** `Approvals`, `Elevations.approve` and a break-glass `Elevations.request` record the step before `persist` runs. Implement the optional `reopen` and `retract` ([Approvals](/docs/approvals#where-the-requests-are-kept)).
 - **A closed `PermissionClient` denies** every decision until it connects again, and one whose server lost its source denies until the source is back.
@@ -188,7 +188,7 @@ The module needs Go 1.25 or newer (it was 1.22). Update Go before the module.
 - **Unknown fields are refused.** A write with one answers `400 unknown_field`, and a JSON policy with one in a grant or a tuple does not load.
 - **The Helm chart moves the probes and `/metrics`** to the `admin` port (8081) in its default configuration. Point your scraper there, with `service.exposeAdmin=true` if it goes through the service. A `config` of your own does not change.
 - **Tokens are checked against `nbf`**, and every token is refused once the key set could not be read for `jwks_max_stale_secs` (3600) past `jwks_ttl_secs`.
-- **Audit records have the `forensic` level**, with a hash chain and the whole actor, attributes included. Start a new `audit.path` file so it verifies from the first line, one per instance. The process needs read permission on it, to continue the chain after a restart.
+- **Audit records have the `forensic` level**, with a hash chain and the whole actor, attributes included. Start a new `audit.path` file so it verifies from the first line, one per instance. The process needs read permission on it, to continue the chain after a restart, and a last record that is not JSON stops the start.
 - **Idle HTTP/1.1 connections close after 75 seconds.** Give a proxy in front a shorter idle time.
 - **One Postgres operation has 30 seconds to end** (`store.postgres.timeout_ms`), and reading every grant and tuple is one. Raise it for a large base.
 

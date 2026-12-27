@@ -414,4 +414,4 @@ Some changes still need a release:
 - **An attribute you do not send.** A condition on `env.region` decides from what your code puts in the request. If the code never sends a region, the condition cannot be read.
 - **A new version of the library.** A new operator, a new strategy or a new field in the JSON format arrives with a release of Strig, and a policy that uses it is refused by an older reader.
 - **Reload in an embedded engine.** `strig-server` reloads for you. If you embed the engine, watching the source and swapping the engine is your code.
-- **Grants judged against stored roles.** The write API of the server judges a role change over the stored roles only with `store.use_roles` on, and never looks for who holds a role in the store when it judges a grant ([Stored roles](/docs/operations/running-the-server#stored-roles)).
+- **Grants judged against stored roles.** The write API of the server judges a role change over the stored roles only with `store.use_roles` on, and does not look for who holds a role in the store when it judges a grant that names the role ([Stored roles](/docs/operations/running-the-server#stored-roles)).

@@ -10,7 +10,7 @@ This page lists the public surface with the signatures copied from the sources o
 | `strig` | `strig = "1.2"` (default features `audit` and `tz`; `dsl` and `dsl-fs` add the policy language) | [Engine](#engine) |
 | `strig-sync`, `strig-redis`, `strig-postgres` | `strig-sync = "1.2"` | [Real-time](#real-time-strig-sync) |
 | `strig-axum`, `strig-server`, `strig-macros` | `strig-server = "1.2"` | [Server](#decision-server-strig-server) |
-| `strig-cli` | `cargo install strig-cli` | [Command line](#command-line) |
+| `strig-cli` | `cargo install strig-cli` | [Command line](#command-line-strig-cli) |
 | npm package | `npm install @the-hades-organization/strig` | [npm](#javascript-the-npm-package) |
 | `strig-auth` (Python), Go, Java | `pip install strig-auth` | [Python](#python-strig-auth) |
 
@@ -3943,7 +3943,7 @@ The body is `{"error": {"code": "...", "message": "..."}}`. `code` is stable; `m
 curl -s localhost:8080/v1/check \
   -H 'content-type: application/json' \
   -H 'x-strig-timeout-ms: 500' \
-  -d '{"subject":{"kind":"user","id":"ana"},"permission":"document.view","resource":{"kind":"document","id":"d1"}}'
+  -d '{"subject":{"kind":"user","id":"ana"},"permission":"document.view","resource":{"path":[{"kind":"document","id":"d1"}]}}'
 ```
 
 ```json title="Answer"

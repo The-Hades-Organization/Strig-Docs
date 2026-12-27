@@ -224,6 +224,8 @@ Use one source: a local policy and a remote one are exclusive.
 What a reload does to the grants and tuples written in the policy files depends on the store:
 
 - **Memory.** The reload takes the ones in the files again and keeps what the write API did: a grant it added stays, and one it removed stays removed while the files carry it unchanged. If the files bring another version of an entry the API wrote or removed, the whole reload is refused and the log names the entry. Leave it out of the files, or make the API agree with them.
+
+  The files take over in two cases, each with a warning in the log. Once they carry the very entry the API wrote, taking it out of them removes it, a `deny` included. Once they drop an entry the API removed, bringing it back makes it apply again.
 - **Postgres and Redis.** The files fill the store only when it is empty. After that, change grants and tuples through the store or the write API: an edit in the files does not reach them.
 
 ## Health and metrics
