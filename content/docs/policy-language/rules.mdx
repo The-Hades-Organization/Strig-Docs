@@ -121,8 +121,9 @@ language rules
 
 kinds doc, org
 
-permission doc.read on doc
-permission doc.edit on doc implied by doc.read non-delegable
+// Whoever may edit a document may read it.
+permission doc.read on doc implied by doc.edit
+permission doc.edit on doc non-delegable
 permission org.settings on org management-only
 permission doc.purge on doc label "Purge for good" meta risk = "high" override-only
 

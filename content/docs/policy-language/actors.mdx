@@ -134,8 +134,9 @@ subject user:bob
 
 catalog
   kinds doc, org
-  doc.read on doc
-  doc.edit on doc implied by doc.read non-delegable
+  // Whoever may edit a document may read it.
+  doc.read on doc implied by doc.edit
+  doc.edit on doc non-delegable
   org.settings on org management-only
   doc.purge on doc label "Purge for good" meta risk = "high" override-only
 
