@@ -143,7 +143,8 @@ catalog
 engine
   // The owner of a document may do anything to it.
   override resource-owner owner except doc.purge
-  override permission-holder doc.read
+  // Whoever manages the settings of an org may do anything in it.
+  override permission-holder org.settings
 
 governance
   no-self-management
