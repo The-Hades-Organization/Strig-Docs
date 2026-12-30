@@ -134,15 +134,17 @@ subject user:bob
 
 catalog
   kinds doc, org
-  doc.read on doc
-  doc.edit on doc implied by doc.read non-delegable
+  // Whoever may edit a document may read it.
+  doc.read on doc implied by doc.edit
+  doc.edit on doc non-delegable
   org.settings on org management-only
   doc.purge on doc label "Purge for good" meta risk = "high" override-only
 
 engine
   // The owner of a document may do anything to it.
   override resource-owner owner except doc.purge
-  override permission-holder doc.read
+  // Whoever manages the settings of an org may do anything in it.
+  override permission-holder org.settings
 
 governance
   no-self-management

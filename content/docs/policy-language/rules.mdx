@@ -121,8 +121,9 @@ language rules
 
 kinds doc, org
 
-permission doc.read on doc
-permission doc.edit on doc implied by doc.read non-delegable
+// Whoever may edit a document may read it.
+permission doc.read on doc implied by doc.edit
+permission doc.edit on doc non-delegable
 permission org.settings on org management-only
 permission doc.purge on doc label "Purge for good" meta risk = "high" override-only
 
@@ -132,7 +133,8 @@ user:bob has role viewer
 
 // The owner of a document may do anything to it.
 override resource-owner owner except doc.purge
-override permission-holder doc.read
+// Whoever manages the settings of an org may do anything in it.
+override permission-holder org.settings
 always no-self-management
 always catalog-conformance
 always require-permission permission doc.read resource org:acme > doc

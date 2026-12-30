@@ -203,13 +203,14 @@ language blocks
 
 target_kinds = [doc, org]
 
+// Whoever may edit a document may read it.
 permission doc.read {
   targets = [doc]
+  implied_by = [doc.edit]
 }
 
 permission doc.edit {
   targets = [doc]
-  implied_by = [doc.read]
   non_delegable = true
 }
 
@@ -241,8 +242,9 @@ override resource_owner {
   except = [doc.purge]
 }
 
+// Whoever manages the settings of an org may do anything in it.
 override permission_holder {
-  permission = doc.read
+  permission = org.settings
 }
 
 invariant no_self_management {
