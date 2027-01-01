@@ -8,6 +8,8 @@ O site é estático. É feito com [Waku](https://waku.gg) (React Server Componen
 
 As páginas em `content/docs` são a documentação do Strig, em inglês. Elas descrevem a versão publicada (1.2.0), e os links para arquivos do repositório do Strig apontam para a tag dela: atualize os dois a cada versão. Uma mudança que só está na `main` do Strig espera a versão que a publica.
 
+Se esta ferramenta foi útil para você, considere deixar uma ⭐: ajuda outras pessoas a encontrá-la.
+
 ## Como rodar
 
 Precisa do Node.js 22 ou mais novo.

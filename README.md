@@ -11,6 +11,8 @@ no `fumadocs-ui`: every component comes from the site's own design system.
 
 The pages under `content/docs` are the documentation of Strig. They describe the released version (1.2.0), and links to files of the Strig repository point to its tag, so update both on a release. A change that is only on `main` of Strig waits for the release that ships it.
 
+If this tool is useful to you, consider leaving a ⭐: it helps other people find it.
+
 ## Run it
 
 Requires Node.js 22 or newer.
